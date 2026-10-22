@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#4CAF50">
+<title>Kwacha</title>
+<link rel="stylesheet" href="css/style.css">
+  <link rel="manifest" href="manifest.json">
+</head>
+<body>
+
+  <!-- ONBOARDING -->
+<div id="onboarding" class="hidden" style="position:fixed;inset:0;z-index:1900;background:linear-gradient(160deg,#4CAF50 0%,#1B5E20 100%);display:flex;flex-direction:column;padding:32px 24px;color:#fff;overflow-y:auto;">
+  <div style="flex:1;display:flex;flex-direction:column;justify-content:center;max-width:480px;width:100%;margin:0 auto;">
+    <div id="onbStepContent"></div>
+  </div>
+  <div style="max-width:480px;width:100%;margin:0 auto;">
+    <div id="onbDots" style="display:flex;justify-content:center;gap:8px;margin-bottom:16px;"></div>
+    <button id="onbNextBtn" class="btn btn-primary" style="background:#fff;color:#4CAF50;font-weight:700;padding:16px;font-size:16px;">Continue</button>
+    <button id="onbSkipBtn" style="background:none;border:none;color:rgba(255,255,255,.7);font-size:13px;font-weight:600;padding:12px;margin-top:8px;width:100%;">Skip</button>
+  </div>
+</div>
+  
+<!-- LOCK -->
+<div id="lockScreen" class="hidden">
+  <div class="lock-logo">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+  </div>
+  <div class="lock-title">Kwacha</div>
+  <div class="lock-sub">please Enter your PIN to unlock</div>
+  <div class="pin-dots" id="pinDots"><div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div></div>
+  <div class="pin-pad" id="pinPad">
+    <button class="pin-btn" data-num="1">1</button><button class="pin-btn" data-num="2">2</button><button class="pin-btn" data-num="3">3</button>
+    <button class="pin-btn" data-num="4">4</button><button class="pin-btn" data-num="5">5</button><button class="pin-btn" data-num="6">6</button>
+    <button class="pin-btn" data-num="7">7</button><button class="pin-btn" data-num="8">8</button><button class="pin-btn" data-num="9">9</button>
+    <button class="pin-btn icon" data-action="biometric">🫆</button><button class="pin-btn" data-num="0">0</button><button class="pin-btn icon" data-action="delete">⌫</button>
+  </div>
+  <button id="forgotPinBtn" style="margin-top:28px;color:rgba(255,255,255,.85);font-size:14px;font-weight:600;text-decoration:underline;background:none;border:none;padding:8px;">Forgot PIN?</button>
+</div>
+
+<!-- BULK BAR -->
+<div id="bulkBar" class="bulk-bar hidden">
+  <div class="bulk-bar-title"><span id="bulkCount">0</span> selected</div>
+  <div class="bulk-actions">
+    <button class="bulk-btn" id="bulkCancel">Cancel</button>
+    <button class="bulk-btn" id="bulkDelete">Delete</button>
+  </div>
+</div>
+
+  <!-- PEOPLE -->
+<div id="peopleScreen" class="screen">
+  <div class="app-header"><div class="app-title">People</div></div>
+  <div class="search-wrap"><input type="text" id="searchInput" class="search-input" placeholder="Search people..."></div>
+<div style="margin:0 20px 12px;padding:20px;border-radius:18px;background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 55%,#000));color:#fff;box-shadow:0 8px 24px color-mix(in srgb,var(--accent) 30%,transparent);">
+  <div style="font-size:11px;text-transform:uppercase;letter-spacing:1px;opacity:.85;font-weight:700;margin-bottom:12px;">Debt Overview</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:12px;">
+    <div>
+      <div style="font-size:10px;opacity:.75;text-transform:uppercase;font-weight:600;">Owed to me</div>
+      <div id="debtOwedToMe" style="font-size:22px;font-weight:800;margin-top:2px;">K0</div>
+    </div>
+    <div>
+      <div style="font-size:10px;opacity:.75;text-transform:uppercase;font-weight:600;">I owe</div>
+      <div id="debtIOwe" style="font-size:22px;font-weight:800;margin-top:2px;">K0</div>
+    </div>
+  </div>
+  <div style="padding-top:12px;border-top:1px solid rgba(255,255,255,.25);display:flex;justify-content:space-between;align-items:center;">
+    <div>
+      <div style="font-size:10px;opacity:.75;text-transform:uppercase;font-weight:600;">Net position</div>
+      <div id="debtNet" style="font-size:18px;font-weight:800;margin-top:2px;">K0</div>
+    </div>
+    <div style="text-align:right;">
+      <div style="font-size:10px;opacity:.75;text-transform:uppercase;font-weight:600;">⚠️ Overdue</div>
+      <div id="debtOverdue" style="font-size:18px;font-weight:800;margin-top:2px;">0</div>
+    </div>
+  </div>
+</div>
+  <div class="chips-scroll" id="chips">
+    <button class="chip active" data-status="active" data-mode="">All</button>
+    <button class="chip" data-status="active" data-mode="owes_me">Owes Me</button>
+    <button class="chip" data-status="active" data-mode="i_owe">I Owe</button>
+    <button class="chip" data-status="settled" data-mode="">Settled</button>
+    <button class="chip icon-chip" id="sortBtn">⇅ <span id="sortLabel">Recent</span></button>
+  </div>
+  <div class="agent-list" id="agentList"></div>
+  <button class="fab" id="fabAddAgent">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    Add
+  </button>
+</div>
+
+
+<!-- HOME -->
+<div id="homeScreen" class="screen active">
+  <div class="app-header">
+    <div class="app-title">Kwacha</div>
+<div class="header-actions">
+  <button class="icon-btn" id="searchBtn" title="Search">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+  </button>
+  <button class="icon-btn" id="upcomingBtn" title="Upcoming">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+  </button>
+  <button class="icon-btn" id="notifBtn">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+    <span class="badge empty" id="overdueBadge">0</span>
+  </button>
+</div>
+  </div>
+
+  <!-- Time-aware greeting banner -->
+<div id="homeGreeting" style="margin:16px 20px 0;padding:22px 20px;border-radius:18px;transition:background 0.6s ease;">
+  <div id="greetText" style="font-size:22px;font-weight:800;letter-spacing:-0.3px;line-height:1.2;"></div>
+  <div id="greetSub" style="font-size:13px;font-weight:500;margin-top:6px;opacity:.75;"></div>
+</div>
+
+  <!-- Wallet hero card -->
+  <div id="homeWalletCard" style="margin:16px 20px;padding:24px 22px;border-radius:22px;background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 55%,#000));color:#fff;box-shadow:0 10px 30px color-mix(in srgb,var(--accent) 40%,transparent);position:relative;overflow:hidden;">
+    <div style="font-size:11px;text-transform:uppercase;letter-spacing:1.2px;opacity:.85;font-weight:700;margin-bottom:6px;">Wallet · Cash in hand</div>
+    <div id="homeWalletValue" style="font-size:38px;font-weight:800;letter-spacing:-1px;line-height:1.1;">K0</div>
+    <div id="homeWalletDelta" style="font-size:13px;opacity:.9;margin-top:6px;">No change this month</div>
+    <div style="position:absolute;right:-30px;top:-30px;width:140px;height:140px;border-radius:50%;background:rgba(255,255,255,.08);pointer-events:none;"></div>
+    <div style="position:absolute;right:20px;bottom:-40px;width:100px;height:100px;border-radius:50%;background:rgba(255,255,255,.06);pointer-events:none;"></div>
+  </div>
+
+  <!-- Income vs Expense insight card -->
+  <div id="homeInsightCard" style="margin:0 20px 16px;background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:18px;box-shadow:var(--shadow);"></div>
+
+  <!-- This month snapshot -->
+  <div style="margin:0 20px 16px;background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:16px;box-shadow:var(--shadow);">
+    <div style="font-size:12px;color:var(--text-2);text-transform:uppercase;font-weight:700;letter-spacing:.8px;margin-bottom:12px;">This Month</div>
+    <div class="home-stats-grid" id="homeStatsGrid" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;"></div>
+  </div>
+
+  <!-- Budgets summary card -->
+<div id="homeBudgetsCard" style="margin:0 20px 16px;background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:16px;box-shadow:var(--shadow);cursor:pointer;"></div>
+
+  <!-- Goals summary card -->
+  <div id="homeGoalsCard" style="margin:0 20px 16px;background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:16px;box-shadow:var(--shadow);cursor:pointer;"></div>
+
+  <!-- People summary card -->
+  <div id="homePeopleCard" style="margin:0 20px 16px;background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:16px;box-shadow:var(--shadow);cursor:pointer;"></div>
+
+  <!-- Phase 5 nudge cards (streak, digest, inactivity) -->
+  <div id="homeNudgeZone" style="margin:0 20px 16px;display:flex;flex-direction:column;gap:12px;"></div>
+
+</div>
+
+<!-- MONEY -->
+<div id="txnScreen" class="screen">
+  <div class="app-header">
+    <div class="app-title">Today</div>
+    <div class="header-actions">
+      <button class="icon-btn" id="moneyHistoryBtn" title="History">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      </button>
+    </div>
+  </div>
+  <div id="todaySummary" style="margin:16px 20px 8px;padding:16px;border-radius:16px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow);">
+    <div style="font-size:12px;color:var(--text-2);text-transform:uppercase;font-weight:700;letter-spacing:.8px;margin-bottom:12px;">Today</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
+      <div style="text-align:center;">
+        <div style="font-size:10px;color:var(--text-2);text-transform:uppercase;font-weight:600;">In</div>
+        <div id="todayIn" style="font-size:16px;font-weight:700;color:var(--green);margin-top:3px;">K0</div>
+      </div>
+      <div style="text-align:center;">
+        <div style="font-size:10px;color:var(--text-2);text-transform:uppercase;font-weight:600;">Out</div>
+        <div id="todayOut" style="font-size:16px;font-weight:700;color:var(--red);margin-top:3px;">K0</div>
+      </div>
+      <div style="text-align:center;">
+        <div style="font-size:10px;color:var(--text-2);text-transform:uppercase;font-weight:600;">Net</div>
+        <div id="todayNet" style="font-size:16px;font-weight:700;margin-top:3px;">K0</div>
+      </div>
+    </div>
+  </div>
+<div style="padding:12px 20px 8px;display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+  <button class="btn btn-secondary" id="openPasteSMSBtn" style="display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;padding:12px 8px;">
+    📱 Paste SMS
+  </button>
+  <button class="btn btn-secondary" id="openBillsBtn" style="display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;padding:12px 8px;">
+    🧾 View Bills
+  </button>
+</div>
+<div id="moneyBillsCard" style="margin:4px 20px 8px;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px;box-shadow:var(--shadow);"></div>
+  <div class="txn-list" id="entryList"></div>
+  <button class="fab" id="fabAddEntry">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    New
+  </button>
+</div>
+
+  <!-- GLOBAL SEARCH -->
+<div id="searchScreen" class="screen">
+  <div class="detail-header">
+    <button class="back-btn" id="searchBack">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+    </button>
+    <div style="font-weight:600;font-size:17px;flex:1;">Search</div>
+  </div>
+  <div class="search-wrap"><input type="text" id="globalSearchInput" class="search-input" placeholder="Search people, entries, bills, goals..." autofocus></div>
+  <div class="txn-list" id="globalSearchList" style="padding-top:4px;"></div>
+</div>
+
+
+  <!-- UPCOMING (dedicated page) -->
+<div id="upcomingScreen" class="screen">
+  <div class="detail-header">
+    <button class="back-btn" id="upcomingBack">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+    </button>
+    <div style="font-weight:600;font-size:17px;flex:1;">Upcoming</div>
+  </div>
+  <div id="upcomingSummary" style="margin:16px 20px 8px;padding:18px;border-radius:16px;background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 55%,#000));color:#fff;box-shadow:0 8px 24px color-mix(in srgb,var(--accent) 30%,transparent);"></div>
+  <div class="txn-list" id="upcomingList" style="padding-top:4px;"></div>
+</div>
+
+
+  <!-- BILLS (dedicated page) -->
+<div id="billsScreen" class="screen">
+  <div class="detail-header">
+    <button class="back-btn" id="billsBack">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+    </button>
+    <div style="font-weight:600;font-size:17px;flex:1;">Bills</div>
+    <button class="icon-btn" id="billsAddBtn" title="Add">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    </button>
+  </div>
+  <div class="chips-scroll" id="billsFilterChips" style="padding-top:12px;">
+    <button class="chip active" data-bfilter="pending">Pending</button>
+    <button class="chip" data-bfilter="paid">Recently Paid</button>
+    <button class="chip" data-bfilter="all">All</button>
+  </div>
+  <div class="txn-list" id="billsList"></div>
+</div>
+
+<!-- HISTORY (separate page) -->
+<div id="historyScreen" class="screen">
+  <div class="detail-header">
+  <button class="back-btn" id="historyBack">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+  </button>
+  <div style="font-weight:600;font-size:17px;flex:1;">History</div>
+  </div>
+<div class="chips-scroll" id="histDateChips" style="padding-top:12px;">
+  <button class="chip" data-hdate="today">Today</button>
+  <button class="chip" data-hdate="yesterday">Yesterday</button>
+  <button class="chip" data-hdate="week">This Week</button>
+  <button class="chip" data-hdate="month">This Month</button>
+  <button class="chip active" data-hdate="all">All</button>
+</div>
+  <div class="chips-scroll" id="histTypeChips">
+    <button class="chip active" data-htype="">All</button>
+    <button class="chip" data-htype="income">Income</button>
+    <button class="chip" data-htype="expense">Expense</button>
+    <button class="chip" data-htype="bills">Bills</button>
+  </div>
+  <div class="search-wrap"><input type="text" id="histSearch" class="search-input" placeholder="Search history..."></div>
+  <div class="txn-list" id="historyList"></div>
+</div>
+
+<!-- GOALS -->
+<div id="goalsScreen" class="screen">
+  <div class="app-header"><div class="app-title">Goals</div></div>
+  <div class="chips-scroll" id="goalChips">
+    <button class="chip active" data-goalfilter="active">Active</button>
+    <button class="chip" data-goalfilter="completed">Completed</button>
+    <button class="chip" data-goalfilter="all">All</button>
+    <button class="chip" id="openChallengesChip" style="margin-left:auto;">🏆 Challenges</button>
+  </div>
+  <div class="goals-list" id="goalsList"></div>
+  <button class="fab" id="fabAddGoal">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    Goal
+  </button>
+</div>
+
+<!-- STATS -->
+<div id="statsScreen" class="screen">
+  <div class="app-header">
+    <div class="app-title">Statistics</div>
+    <div class="header-actions">
+      <button class="icon-btn" id="reportBtn" title="Monthly Report">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="stats-container" id="statsContainer"></div>
+</div>
+  <!-- DATA HEALTH -->
+<div id="dataHealthScreen" class="screen">
+  <div class="detail-header">
+    <button class="back-btn" id="dataHealthBack">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+    </button>
+    <div style="font-weight:600;font-size:17px;flex:1;">Data Health</div>
+    <button class="icon-btn" id="dataHealthRescan" title="Rescan">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+    </button>
+  </div>
+  <div class="stats-container" id="dataHealthContainer"></div>
+</div>
+<!-- TIMELINE & MONEY FLOW -->
+<div id="timelineScreen" class="screen">
+  <div class="detail-header">
+    <button class="back-btn" id="timelineBack">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+    </button>
+    <div style="font-weight:600;font-size:17px;flex:1;">Money Flow</div>
+  </div>
+  <div class="chips-scroll" id="timelineTabs" style="padding-top:12px;">
+    <button class="chip active" data-tab="timeline">📅 Timeline</button>
+    <button class="chip" data-tab="flow">🌊 Money Flow</button>
+  </div>
+  <div class="chips-scroll" id="timelineFilters" style="padding-bottom:12px;">
+    <button class="chip active" data-tfilter="month">This Month</button>
+    <button class="chip" data-tfilter="week">This Week</button>
+    <button class="chip" data-tfilter="today">Today</button>
+  </div>
+  <div class="stats-container" id="timelineContainer" style="padding-top:8px;"></div>
+</div>
+
+<!-- WHAT-IF SCENARIO ENGINE -->
+<div id="whatIfScreen" class="screen">
+  <div class="detail-header">
+    <button class="back-btn" id="whatIfBack">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+    </button>
+    <div style="font-weight:600;font-size:17px;flex:1;">What-If Simulator</div>
+  </div>
+  <div class="stats-container" id="whatIfContainer" style="padding-top:12px;"></div>
+</div>
+
+<div id="reportScreen" class="screen">
+  <div class="detail-header">
+    <button class="back-btn" id="reportBack">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+    </button>
+    <div style="font-weight:600;font-size:17px;flex:1;">Monthly Report</div>
+    <button class="icon-btn" id="reportShareBtn" title="Share">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+    </button>
+  </div>
+  <div style="padding:16px 20px 4px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px 16px;">
+      <button class="icon-btn" id="reportPrev" style="width:36px;height:36px;">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+      <div id="reportMonthLabel" style="font-weight:700;font-size:15px;text-align:center;flex:1;">—</div>
+      <button class="icon-btn" id="reportNext" style="width:36px;height:36px;">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="stats-container" id="reportContainer" style="padding-top:8px;"></div>
+</div>
+
+  <!-- CHALLENGES -->
+<div id="challengesScreen" class="screen">
+  <div class="detail-header">
+    <button class="back-btn" id="challengesBack">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+    </button>
+    <div style="font-weight:600;font-size:17px;flex:1;">Savings Challenges</div>
+    <button class="icon-btn" id="challengesAddBtn" title="New challenge">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    </button>
+  </div>
+  <div class="chips-scroll" id="challengesFilterChips" style="padding-top:12px;">
+    <button class="chip active" data-cfilter="active">Active</button>
+    <button class="chip" data-cfilter="completed">Completed</button>
+    <button class="chip" data-cfilter="all">All</button>
+  </div>
+  <div class="txn-list" id="challengesList"></div>
+</div>
+  
+<!-- FORECAST -->
+<div id="forecastScreen" class="screen">
+  <div class="detail-header">
+    <button class="back-btn" id="forecastBack">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+    </button>
+    <div style="font-weight:600;font-size:17px;flex:1;">Forecast & Insights</div>
+  </div>
+  <div class="chips-scroll" id="forecastTabs" style="padding-top:12px;">
+    <button class="chip active" data-ftab="forecast">📈 Forecast</button>
+    <button class="chip" data-ftab="insights">💡 Insights</button>
+  </div>
+  <div class="stats-container" id="forecastContainer"></div>
+</div>
+  
+<!-- NET WORTH -->
+<div id="netWorthScreen" class="screen">
+  <div class="detail-header">
+    <button class="back-btn" id="netWorthBack">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+    </button>
+    <div style="font-weight:600;font-size:17px;flex:1;">Net Worth</div>
+    <button class="icon-btn" id="netWorthSnapshot" title="Save snapshot">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+    </button>
+  </div>
+  <div class="stats-container" id="netWorthContainer"></div>
+</div>
+  
+<!-- SETTINGS -->
+<div id="settingsScreen" class="screen">
+  <div class="app-header"><div class="app-title">Settings</div></div>
+  <div class="settings-list">
+    <div class="settings-section">
+      <div class="settings-section-title">Appearance</div>
+      <div class="settings-item">
+        <div><div class="settings-item-label">Theme</div><div class="settings-item-sub" id="themeSub">System</div></div>
+        <select id="themeSelect" style="width:auto;padding:8px 12px;"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option><option value="auto">Auto (6PM–6AM)</option></select>
+      </div>
+
+<div class="settings-item">
+  <div><div class="settings-item-label">Your name</div><div class="settings-item-sub" id="nameSub">Not set</div></div>
+  <button class="mini-btn" id="editNameBtn">Set</button>
+</div>
+      
+      <div class="settings-item" style="display:block;">
+        <div class="settings-item-label" style="margin-bottom:8px;">Accent Color</div>
+        <div class="color-swatches" id="colorSwatches">
+          <div class="swatch" data-color="#4CAF50" style="background:#4CAF50;"></div>
+          <div class="swatch" data-color="#3b82f6" style="background:#3b82f6;"></div>
+          <div class="swatch" data-color="#9C27B0" style="background:#9C27B0;"></div>
+          <div class="swatch" data-color="#FF9800" style="background:#FF9800;"></div>
+          <div class="swatch" data-color="#E91E63" style="background:#E91E63;"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-section-title">Budgets</div>
+      <div class="settings-item" style="display:block;">
+  <div class="settings-item-label" style="margin-bottom:8px;">Monthly budget per category</div>
+  <div id="budgetList"></div>
+  <button class="mini-btn" id="addBudgetBtn" style="margin-top:8px;">+ Add budget</button>
+</div>
+<div class="settings-item">
+  <div><div class="settings-item-label">Warning threshold</div><div class="settings-item-sub" id="warnSub">80%</div></div>
+  <select id="warnSelect" style="width:auto;padding:8px 12px;">
+    <option value="60">60%</option>
+    <option value="70">70%</option>
+    <option value="80" selected>80%</option>
+    <option value="90">90%</option>
+  </select>
+</div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-section-title">Custom Categories</div>
+      <div class="settings-item" style="display:block;">
+        <div class="settings-item-label" style="margin-bottom:8px;">Your own categories</div>
+        <div id="customCatsList"></div>
+        <button class="mini-btn" id="addCatBtn" style="margin-top:8px;">+ Add category</button>
+      </div>
+    </div>
+
+    <div class="settings-section">
+  <div class="settings-section-title">Notifications</div>
+  <div class="settings-item">
+    <div><div class="settings-item-label">Enable notifications</div><div class="settings-item-sub" id="notifSub">Tap to allow</div></div>
+    <button class="mini-btn" id="notifPermBtn">Allow</button>
+  </div>
+</div>
+<div class="settings-section">
+  <div class="settings-section-title">SMS Log</div>
+  <div class="settings-item" style="display:block;">
+    <div class="settings-item-label" style="margin-bottom:8px;">Recently parsed messages</div>
+    <div id="smsLogList"></div>
+  </div>
+</div>
+<div class="settings-section">
+  <div class="settings-section-title">Recurring</div>
+  <div class="settings-item" style="display:block;">
+    <div class="settings-item-label" style="margin-bottom:8px;">Active recurring transactions</div>
+    <div id="recurringList"></div>
+  </div>
+</div>
+    <div class="settings-section">
+      <div class="settings-section-title">Security</div>
+      <div class="settings-item">
+        <div><div class="settings-item-label">Set PIN</div><div class="settings-item-sub" id="pinStatus">No PIN set</div></div>
+        <button class="mini-btn" id="setPinBtn">Set</button>
+      </div>
+        <div class="settings-item">
+    <div><div class="settings-item-label">Lock now</div><div class="settings-item-sub">Lock the app immediately</div></div>
+    <button class="mini-btn" id="lockNowBtn">Lock</button>
+  </div>
+  <div class="settings-item">
+    <div><div class="settings-item-label">Recovery code</div><div class="settings-item-sub" id="recoverySub">—</div></div>
+    <button class="mini-btn" id="regenRecoveryBtn">Regenerate</button>
+  </div>
+    </div>
+    <div class="settings-item">
+  <div><div class="settings-item-label">Enable Biometric</div><div class="settings-item-sub" id="bioSub">Off</div></div>
+  <button class="mini-btn" id="bioToggleBtn">Enable</button>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-section-title">Wallet</div>
+      <div class="settings-item">
+  <div><div class="settings-item-label">Cash in hand</div><div class="settings-item-sub" id="walletSub">K0</div></div>
+  <button class="mini-btn" id="editWalletBtn">Adjust</button>
+</div>
+<div class="settings-item" id="walletLockHint" style="display:none;">
+  <div style="font-size:12px;color:var(--text-2);line-height:1.4;">🔒 Wallet now updates automatically from your income, expenses, bills, and goals. To correct it, add a proper entry.</div>
+</div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-section-title">Data</div>
+ <div class="settings-item" id="csvExportBtn" style="cursor:pointer;">
+  <div><div class="settings-item-label">Export CSV</div><div class="settings-item-sub">Spreadsheet: entries, people, goals, bills</div></div>
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/></svg>
+</div>
+      <div class="settings-item" id="exportBtn" style="cursor:pointer;">
+        <div><div class="settings-item-label">Export Backup</div><div class="settings-item-sub">Save as JSON file</div></div>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      </div>
+      <div class="settings-item" style="cursor:pointer;">
+        <label for="importFile" style="flex:1;cursor:pointer;">
+          <div class="settings-item-label">Import Backup</div>
+          <div class="settings-item-sub">Restore from JSON file</div>
+        </label>
+        <input type="file" id="importFile" accept=".rot,.json" class="hidden">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      </div>
+      <div class="settings-item" style="cursor:pointer;" id="dataHealthBtn">
+  <div><div class="settings-item-label">Data Health</div><div class="settings-item-sub">Check for issues</div></div>
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+      </div>
+      <div class="settings-item" style="cursor:pointer;" id="resetBtn">
+        <div><div class="settings-item-label" style="color:var(--red);">Hard Reset</div><div class="settings-item-sub">Delete all data</div></div>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- DETAIL -->
+<div id="detailScreen" class="screen">
+  <div class="detail-header">
+    <button class="back-btn" id="detailBack">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+    </button>
+    <div style="font-weight:600;font-size:17px;flex:1;">Person Detail</div>
+    <button class="icon-btn" id="detailEditBtn" title="Edit">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+    </button>
+  </div>
+  <div class="detail-body" id="detailBody"></div>
+</div>
+  
+<!-- NAV -->
+<div class="bottom-nav" id="bottomNav">
+  <button class="nav-item active" data-screen="homeScreen">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+    <span class="nav-item-label">Home</span>
+  </button>
+  <button class="nav-item" data-screen="peopleScreen">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+    <span class="nav-item-label">People</span>
+  </button>
+  <button class="nav-item" data-screen="txnScreen">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+    <span class="nav-item-label">Money</span>
+  </button>
+  <button class="nav-item" data-screen="goalsScreen">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+    <span class="nav-item-label">Goals</span>
+  </button>
+  <button class="nav-item" data-screen="statsScreen">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+    <span class="nav-item-label">Stats</span>
+  </button>
+  <button class="nav-item" data-screen="settingsScreen">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    <span class="nav-item-label">Settings</span>
+  </button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Kwacha</string>
+    <string name="title_activity_main">Kwacha</string>
+    <string name="package_name">mwk.rotracker</string>
+    <string name="custom_url_scheme">mwk.rotracker</string>
+</resources>

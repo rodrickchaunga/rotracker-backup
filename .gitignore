@@ -1,0 +1,35 @@
+node_modules/
+.git/
+.gradle/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.apk
+*.aab
+*.log
+
+# Generated Capacitor/Cordova build output
+**/build/
+**/.gradle/
+**/node_modules/
+
+# Local Android and signing files
+local.properties
+**/local.properties
+*.jks
+*.keystore
+*.apk
+*.aab
+
+# Local secrets and logs
+.env
+.env.*
+*.log
