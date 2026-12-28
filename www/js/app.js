@@ -1315,7 +1315,74 @@ function renderSummary(){
   }
   
 /* ===== HOME STATS ===== */
+/* ===== WHERE YOUR KWACHA GOES ===== */
+function renderWhereCard(){
+  const anchor=document.getElementById('homeInsightCard');
+  if(!anchor) return;
+  let box=document.getElementById('homeWhereCard');
+  if(!box){
+    box=document.createElement('div');box.id='homeWhereCard';
+    box.style.cssText='margin:0 20px 16px;background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:16px;box-shadow:var(--shadow);';
+    anchor.after(box);
+  }
+  const now=new Date(), y=now.getFullYear(), m=now.getMonth(), day=now.getDate();
+  const today=new Date(y,m,day);
+  const last=(yy,mm)=>new Date(yy,mm+1,0).getDate();
+  const spending=state.entries.filter(e=>e.type==='expense');
+  const between=(from,to)=>spending.filter(e=>{const d=new Date(e.date);return d>=from&&d<to;});
+  const thisMonth=between(new Date(y,m,1),new Date(y,m,day+1));
+  // same days of last month, so the comparison is fair
+  const lastMonth=between(new Date(y,m-1,1),new Date(y,m-1,Math.min(day,last(y,m-1))+1));
+  const total=list=>list.reduce((t,e)=>{t[e.category]=(t[e.category]||0)+e.amount;return t;},{});
+  const cur=total(thisMonth), prev=total(lastMonth);
+
+  // Safe to spend today
+  const payday=state.settings.payday||1;
+  const payIn=mm=>new Date(y,mm,Math.min(payday,last(y,mm)));
+  const next=payIn(m)>today?payIn(m):payIn(m+1);
+  const days=Math.max(1,Math.round((next-today)/86400000));
+  const bills=(state.bills||[]).filter(b=>!b.paid&&new Date(b.dueDate)<next).reduce((t,b)=>t+(Number(b.amount)||0),0);
+  const free=(Number(state.settings.walletBalance)||0)-bills;
+
+  const title=t=>'<div style="font-weight:700;margin:14px 0 6px;">'+t+'</div>';
+  const row=(l,r)=>'<div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:3px 0;"><span>'+l+'</span><span style="white-space:nowrap;">'+r+'</span></div>';
+  const small=t=>'<div style="font-size:12px;color:var(--text-2);">'+t+'</div>';
+
+  let html='<div style="font-weight:700;">Safe to spend per day</div>'+
+    '<div style="font-size:26px;font-weight:800;">'+fmt(Math.max(0,Math.floor(free/days)))+'</div>'+
+    small(days+' day(s) to payday · '+fmt(bills)+' kept for bills')+
+    (free<0?small('Your bills are '+fmt(-free)+' more than your wallet.'):'')+
+    '<button type="button" id="setPayday" style="background:none;border:none;padding:4px 0;color:var(--accent);font-size:12px;">Payday: day '+payday+' · change</button>';
+
+  html+=title('Top money eaters this month');
+  const top=Object.entries(cur).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  html+=top.length?top.map(([id,v],i)=>{
+    const c=getCat(id), p=prev[id];
+    const change=!p?'new':v===p?'same':(v>p?'▲':'▼')+Math.round(Math.abs(v-p)/p*100)+'%';
+    return row((i+1)+'. '+c.emoji+' '+escapeHtml(c.name), fmt(v)+' <small>'+change+'</small>');
+  }).join('')+small('Compared with the same days last month'):small('No expenses yet');
+
+  const groups={};
+  thisMonth.filter(e=>e.amount<=1000).forEach(e=>{
+    const name=(e.note||'').trim()||getCat(e.category).name, k=name.toLowerCase();
+    (groups[k]=groups[k]||{name,n:0,sum:0});groups[k].n++;groups[k].sum+=e.amount;
+  });
+  const leaks=Object.values(groups).filter(g=>g.n>=3).sort((a,b)=>b.sum-a.sum).slice(0,3);
+  html+=title('Small leaks (K1,000 or less, 3+ times)')+
+    (leaks.length?leaks.map(g=>row(escapeHtml(g.name)+', '+g.n+' times',fmt(g.sum))).join(''):small('None found this month'));
+
+  box.innerHTML=html;
+  box.querySelector('#setPayday').addEventListener('click',()=>{
+    const v=prompt('Which day of the month do you get paid? (1-31)',payday);
+    if(v===null) return;
+    const d=Number(v);
+    if(!Number.isInteger(d)||d<1||d>31){toast('Enter a day from 1 to 31');return;}
+    state.settings.payday=d;saveState();renderWhereCard();
+  });
+}
+
 function renderHomeDashboard(){
+  renderWhereCard();
   const now = new Date();
   const ms = startOfMonth(now), me = endOfMonth(now);
   const monthEntries = state.entries.filter(e=>{const d=new Date(e.date);return d>=ms&&d<=me;});
