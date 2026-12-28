@@ -3215,11 +3215,12 @@ ${!editEntry?`<div class="form-group">
     sheet.querySelector('#catGrid').innerHTML=renderCatGrid();
     bindCat();
   });
+  let catChosen=!!editEntry; // don't override a category the user picked
   function bindCat(){
     sheet.querySelectorAll('#catGrid .cat-btn').forEach(btn=>{
       btn.addEventListener('click',()=>{
         if(btn.dataset.addCat){openAddCustomCatSheet(type,()=>{sheet.querySelector('#catGrid').innerHTML=renderCatGrid();bindCat();});return;}
-        category=btn.dataset.cat;
+        category=btn.dataset.cat;catChosen=true;
         sheet.querySelectorAll('#catGrid .cat-btn').forEach(b=>b.classList.toggle('active',b===btn));
       });
     });
@@ -3231,6 +3232,59 @@ ${!editEntry?`<div class="form-group">
       inp.value=(parseFloat(inp.value)||0)+(parseFloat(b.dataset.quick)||0);
     });
   });
+  // Remember category by note
+  sheet.querySelector('#entryNote').addEventListener('input',(e)=>{
+    if(catChosen) return;
+    const n=e.target.value.trim().toLowerCase();
+    if(!n) return;
+    const past=[...state.entries].reverse().find(x=>x.type===type&&(x.note||'').trim().toLowerCase()===n);
+    if(!past) return;
+    const cats=type==='expense'?getAllExpenseCats():getAllIncomeCats();
+    if(!cats.some(c=>c.id===past.category)) return;
+    category=past.category;
+    sheet.querySelector('#catGrid').innerHTML=renderCatGrid();
+    bindCat();
+  });
+  // One-tap favourites
+  if(!editEntry){
+    const save=sheet.querySelector('#entrySave');
+    const favWrap=document.createElement('div');
+    favWrap.className='form-group';
+    sheet.querySelector('.sheet-title').after(favWrap);
+    const drawFavs=()=>{
+      favWrap.innerHTML='';
+      (state.settings.favourites||[]).forEach((f,i)=>{
+        const chip=document.createElement('span');
+        chip.style.cssText='display:inline-flex;margin:0 6px 6px 0;';
+        const use=document.createElement('button');
+        use.type='button';use.className='btn btn-secondary';
+        use.textContent='⭐ '+(f.note||getCat(f.category).name)+' '+fmt(f.amount);
+        use.addEventListener('click',()=>{
+          type=f.type;category=f.category;catChosen=true;
+          sheet.querySelector('#entryAmt').value=f.amount;
+          sheet.querySelector('#entryNote').value=f.note;
+          sheet.querySelector('#entryDate').value=editDate;
+          sheet.querySelector('#entryRepeat').value='';
+          sheet.querySelector('#entryFav').checked=false;
+          sheet.querySelectorAll('#entryType button').forEach(b=>b.classList.toggle('active',b.dataset.type===type));
+          sheet.querySelector('#catGrid').innerHTML=renderCatGrid();bindCat();
+          save.click();
+        });
+        const del=document.createElement('button');
+        del.type='button';del.className='btn btn-secondary';del.textContent='×';
+        del.addEventListener('click',()=>{
+          if(!confirm('Remove this favourite?')) return;
+          state.settings.favourites.splice(i,1);saveState();drawFavs();
+        });
+        chip.append(use,del);favWrap.append(chip);
+      });
+    };
+    drawFavs();
+    const opt=document.createElement('label');
+    opt.style.cssText='display:flex;gap:8px;align-items:center;margin:0 0 12px;';
+    opt.innerHTML='<input type="checkbox" id="entryFav" style="width:auto;"> Save as favourite';
+    sheet.querySelector('.btn-row').before(opt);
+  }
   sheet.querySelector('#entryCancel').addEventListener('click',()=>sheet.remove());
   sheet.addEventListener('click',(e)=>{if(e.target===sheet)sheet.remove();});
   sheet.querySelector('#entrySave').addEventListener('click',()=>{
@@ -3272,6 +3326,17 @@ if(dv){
 } else {
   date = new Date().toISOString();
   }
+    // Duplicate warning: same entry recorded in the last 10 minutes
+    if(!editEntry){
+      const twin=state.entries.find(x=>x.type===type&&x.amount===amt&&x.category===category&&
+        (x.note||'').trim().toLowerCase()===note.toLowerCase()&&
+        new Date(x.date).toDateString()===new Date(date).toDateString()&&
+        Date.now()-new Date(x.createdAt).getTime()<10*60*1000);
+      if(twin){
+        const mins=Math.round((Date.now()-new Date(twin.createdAt).getTime())/60000);
+        if(!confirm('You added '+fmt(amt)+' '+(note||getCat(category).name)+' '+(mins<1?'just now':mins+' min ago')+'. Add again?')) return;
+      }
+    }
     if(editEntry){
       // Reverse old wallet effect
       if(editEntry.type==='income')adjustWallet(-editEntry.amount);
@@ -3286,6 +3351,10 @@ if(dv){
   state.entries.push({id:state.nextEntryId++,type,amount:amt,category,note,date,createdAt:new Date().toISOString()});
   if(type==='income')adjustWallet(+amt);
   else adjustWallet(-amt);
+  if(sheet.querySelector('#entryFav').checked){
+    const favs=state.settings.favourites||(state.settings.favourites=[]);
+    if(!favs.some(f=>f.type===type&&f.category===category&&f.amount===amt&&f.note===note)) favs.push({type,category,amount:amt,note});
+  }
   // Recurring template
   const repeatEl=sheet.querySelector('#entryRepeat');
   const repeat=repeatEl?repeatEl.value:'';
