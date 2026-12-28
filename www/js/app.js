@@ -1352,6 +1352,23 @@ function addShareButtons(a,payments){
   body.querySelector('.detail-actions').after(row);
 }
 
+// Hide/show balances from the green wallet card
+function addEyeButton(){
+  const card=document.getElementById('homeWalletCard');
+  if(!card) return;
+  let b=document.getElementById('hideBal');
+  if(!b){
+    b=document.createElement('button');b.type='button';b.id='hideBal';
+    b.style.cssText='position:absolute;top:14px;right:14px;z-index:5;min-width:44px;height:44px;padding:0 12px;border:none;border-radius:22px;background:rgba(255,255,255,.22);color:#fff;font-size:15px;font-weight:700;';
+    b.addEventListener('click',e=>{
+      e.stopPropagation();
+      state.settings.hideBalances=!state.settings.hideBalances;saveState();renderAll();renderHomeDashboard();
+    });
+    card.appendChild(b);
+  }
+  b.textContent=state.settings.hideBalances?'👁 Show':'🙈 Hide';
+}
+
 /* ===== WHERE YOUR KWACHA GOES ===== */
 function renderWhereCard(){
   const anchor=document.getElementById('homeInsightCard');
@@ -1411,11 +1428,8 @@ function renderWhereCard(){
   const at=Number(localStorage.getItem('kwacha_last_backup'))||0;
   const age=at?Math.floor((Date.now()-at)/86400000):null;
   const note=age===null?'No backup recorded yet.':age===0?'Last backup: today.':'Last backup was '+age+' day(s) ago.';
-  box.innerHTML='<div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:12px;font-size:12px;'+(age===null||age>=7?'color:var(--red);':'color:var(--text-2);')+'"><span>'+note+'</span>'+
-    '<button type="button" id="hideBal" style="background:none;border:none;color:var(--accent);white-space:nowrap;">'+(state.settings.hideBalances?'👁 Show':'🙈 Hide')+' balances</button></div>'+html;
-  box.querySelector('#hideBal').addEventListener('click',()=>{
-    state.settings.hideBalances=!state.settings.hideBalances;saveState();renderAll();renderHomeDashboard();
-  });
+  box.innerHTML='<div style="margin-bottom:12px;font-size:12px;'+(age===null||age>=7?'color:var(--red);':'color:var(--text-2);')+'">'+note+'</div>'+html;
+  addEyeButton();
   box.querySelector('#setPayday').addEventListener('click',()=>{
     const v=prompt('Which day of the month do you get paid? (1-31)',payday);
     if(v===null) return;
