@@ -842,7 +842,43 @@ async function hapticSuccess(){ return _tryHaptic('notification', { type: 'SUCCE
 async function hapticWarning(){ return _tryHaptic('notification', { type: 'WARNING' }); }
 async function hapticError(){ return _tryHaptic('notification', { type: 'ERROR' }); }
 
-function saveState(){localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}
+/* ===== DATA SAFETY ===== */
+const SAFETY_KEY='kwacha_safety_copy_v1';
+const DAMAGED_KEY='kwacha_damaged_copy_v1';
+let loadFailed=false;
+let saveWarned=false;
+function saveState(){
+  if(loadFailed) return false; // never overwrite records we could not read
+  try{
+    localStorage.setItem(STORAGE_KEY,JSON.stringify(state));
+    saveWarned=false;
+    return true;
+  }catch(e){
+    console.error(e);
+    if(!saveWarned){ saveWarned=true; alert('Kwacha could NOT save your last change. Export a backup now and free some phone storage.'); }
+    return false;
+  }
+}
+// Copy the stored records before anything replaces them
+function makeSafetyCopy(){
+  try{
+    const raw=localStorage.getItem(STORAGE_KEY);
+    if(raw) localStorage.setItem(SAFETY_KEY,raw);
+    return true;
+  }catch(e){ console.error(e); return false; }
+}
+// Returns a problem description, or '' if the data looks like a Kwacha backup
+function checkBackup(d){
+  const isObj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+  if(!isObj(d)) return 'Not a Kwacha backup.';
+  if(!Array.isArray(d.entries)&&!Array.isArray(d.people)&&!Array.isArray(d.agents)) return 'No Kwacha records found in this file.';
+  for(const k of ['people','agents','entries','transactions','goals','bills','debts','recurringTemplates','savingsContributions','walletLedger']){
+    if(d[k]!==undefined&&(!Array.isArray(d[k])||!d[k].every(isObj))) return 'Damaged section: '+k;
+  }
+  if((d.entries||[]).some(x=>!Number.isFinite(Number(x.amount)))) return 'An entry has an invalid amount.';
+  if(d.settings!==undefined&&!isObj(d.settings)) return 'Damaged settings.';
+  return '';
+}
 function loadState(){
   try{
     const raw=localStorage.getItem(STORAGE_KEY);
@@ -880,7 +916,14 @@ pinLockoutUntil=parseInt(localStorage.getItem('pin_lockout_until')||'0');
     g.completedAt = new Date().toISOString();
   }
 });
-  }catch(e){console.error(e);}
+  }catch(e){
+    console.error(e);
+    loadFailed=true;
+    try{ const raw=localStorage.getItem(STORAGE_KEY); if(raw) localStorage.setItem(DAMAGED_KEY,raw); }catch(_){}
+    storedPin=localStorage.getItem(PIN_KEY);
+    storedRecoveryHash=localStorage.getItem(RECOVERY_KEY);
+    setTimeout(()=>alert('Kwacha could not read your records. Nothing will be overwritten, and new entries will NOT be saved. Restore a backup.'),500);
+  }
 }
 
 /* ===== HELPERS ===== */
@@ -6065,33 +6108,32 @@ document.getElementById('importFile').addEventListener('change',(e)=>{
       }catch(_){}
     }
 
-    if(!data || typeof data !== 'object'){
-      toast('Invalid backup file');
+    const problem = data ? checkBackup(data) : 'Not a Kwacha backup.';
+    if(problem){
+      alert('Restore cancelled. Your records are unchanged.\n\n' + problem);
       e.target.value = '';
       return;
     }
+    if(data.agents && !data.people){ data.people = data.agents; delete data.agents; }
 
-    if(!confirm('This will OVERWRITE all current data. Continue?')){
+    const summary = (data.people||[]).length + ' people, ' + (data.entries||[]).length + ' entries, ' +
+      (data.goals||[]).length + ' goals, ' + (data.bills||[]).length + ' bills';
+    if(!confirm('This backup has ' + summary + '.\n\nReplace your current records with it?')){
       e.target.value = '';
       return;
     }
-
+    if(!makeSafetyCopy()){
+      alert('Could not make a safety copy, so nothing was changed. Free some storage and try again.');
+      e.target.value = '';
+      return;
+    }
     try{
-      if(data.agents && !data.people){ data.people = data.agents; delete data.agents; }
-      const defaults = {
-        settings:{walletBalance:0,walletStartBalance:0,theme:'system',accent:'#4CAF50',budgets:{},customExpenseCats:[],customIncomeCats:[],sortMode:'recent',themeScheduleStart:18,themeScheduleEnd:6,firedBudgetAlerts:{},biometricEnabled:false,walletInitialized:false,userName:'',firedBillReminders:{},lastOverdueReminderDate:null,lastBudgetProcessedMonth:null,budgetRollover:{},budgetHistory:[],lastBackupReminderDate:null},
-          people:[],transactions:[],entries:[],goals:[],bills:[],recurringTemplates:[],
-        nextPersonId:1,nextTxnId:1,nextEntryId:1,nextGoalId:1,nextBillId:1,nextTemplateId:1
-      };
-      state = Object.assign(defaults, data);
-      state.settings = Object.assign(defaults.settings, data.settings || {});
-      saveState();
-      applyTheme();
-      renderAll();
-      toast('Backup restored');
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      loadFailed = true; // stop old in-memory data overwriting the restore
+      location.reload();
     }catch(err){
-      console.log('Import error', err);
-      toast('Backup data is corrupted');
+      console.error(err);
+      alert('Restore failed. Your records are unchanged.');
     }
     e.target.value = '';
   };
@@ -6102,11 +6144,37 @@ document.getElementById('resetBtn').addEventListener('click',()=>{
   if(!confirm('Delete ALL data? This cannot be undone.'))return;
   if(!confirm('Really sure? Last warning.'))return;
   requirePin('Confirm hard reset — this wipes all people, transactions, goals, bills, and budgets.', () => {
+    if(!makeSafetyCopy()){ alert('Could not make a safety copy, so nothing was deleted.'); return; }
+    loadFailed=false;
 state={settings:{walletBalance:0,theme:'system',accent:'#4CAF50',budgets:{},customExpenseCats:[],customIncomeCats:[],sortMode:'recent',themeScheduleStart:18,themeScheduleEnd:6,firedBudgetAlerts:{},biometricEnabled:false,walletInitialized:false,userName:''},people:[],transactions:[],entries:[],goals:[],bills:[],recurringTemplates:[],nextPersonId:1,nextTxnId:1,nextEntryId:1,nextGoalId:1,nextBillId:1,nextTemplateId:1};
     saveState();applyTheme();renderAll();
     toast('All data deleted');
   });
 });
+
+// Button to bring back the records from before the last restore or reset
+(function(){
+  const reset=document.getElementById('resetBtn');
+  const btn=document.createElement('div');
+  btn.className='settings-item';
+  btn.style.cursor='pointer';
+  btn.innerHTML='<div><div class="settings-item-label">Undo restore or reset</div><div class="settings-item-sub">Bring back your earlier records</div></div>';
+  reset.parentNode.insertBefore(btn,reset);
+  btn.addEventListener('click',()=>{
+    const copy=localStorage.getItem(SAFETY_KEY);
+    if(!copy){ toast('No safety copy yet'); return; }
+    requirePin('Bring back the earlier records.',()=>{
+      if(!confirm('Replace current records with the safety copy? Entries added since then will be swapped out.')) return;
+      try{
+        const current=localStorage.getItem(STORAGE_KEY);
+        localStorage.setItem(STORAGE_KEY,copy);
+        if(current) localStorage.setItem(SAFETY_KEY,current);
+        loadFailed=true;
+        location.reload();
+      }catch(e){ alert('Could not undo. Nothing was deleted.'); }
+    });
+  });
+})();
 
 /* ===== MAIN ===== */
 document.getElementById('fabAddAgent').addEventListener('click',openQuickAddPerson);
