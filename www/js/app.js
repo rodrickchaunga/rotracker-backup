@@ -927,7 +927,7 @@ pinLockoutUntil=parseInt(localStorage.getItem('pin_lockout_until')||'0');
 }
 
 /* ===== HELPERS ===== */
-function fmt(n){const val=Number(n)||0;const sign=val<0?'-':'';return sign+'K'+Math.abs(val).toLocaleString('en-US',{maximumFractionDigits:0});}
+function fmt(n){if(state.settings.hideBalances)return 'K••••';const val=Number(n)||0;const sign=val<0?'-':'';return sign+'K'+Math.abs(val).toLocaleString('en-US',{maximumFractionDigits:0});}
 function fmtDate(iso){const d=new Date(iso);return d.toLocaleDateString('en-US',{day:'2-digit',month:'short',year:'numeric'});}
 function fmtDayShort(d){return d.toLocaleDateString('en-US',{weekday:'short'});}
 function simpleHash(str){let h=0;for(let i=0;i<str.length;i++){h=((h<<5)-h)+str.charCodeAt(i);h|=0;}return 'h'+Math.abs(h).toString(36)+str.length;}
@@ -1315,6 +1315,43 @@ function renderSummary(){
   }
   
 /* ===== HOME STATS ===== */
+// "1500+750-200" -> 2050; anything else is invalid
+function sumAmount(v){
+  const t=String(v).replace(/[\s,]/g,'');
+  if(!/^\d+(\.\d+)?([+-]\d+(\.\d+)?)*$/.test(t)) return NaN;
+  return t.match(/[+-]?[\d.]+/g).reduce((a,n)=>a+Number(n),0);
+}
+// Reminder message and statement for one person
+function addShareButtons(a,payments){
+  const body=document.getElementById('detailBody');
+  if(!body||body.querySelector('#shareRow')) return;
+  const money=n=>'K'+Math.abs(Number(n)||0).toLocaleString('en-US',{maximumFractionDigits:2});
+  const send=async text=>{
+    try{
+      const sh=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.Share;
+      if(sh){await sh.share({text});return;}
+      if(navigator.share){await navigator.share({text});return;}
+      await navigator.clipboard.writeText(text);toast('Copied');
+    }catch(e){console.log('Share closed',e);}
+  };
+  const row=document.createElement('div');row.id='shareRow';
+  row.style.cssText='display:flex;gap:8px;margin-bottom:14px;';
+  const add=(label,make)=>{
+    const b=document.createElement('button');b.type='button';b.className='btn btn-secondary';b.style.flex='1';b.textContent=label;
+    b.addEventListener('click',()=>send(make()));row.append(b);
+  };
+  const owesMe=a.mode==='owes_me'&&a.balance>0;
+  if(owesMe) add('💬 Remind',()=>'Hi '+a.name+', just a friendly reminder about the '+money(a.balance)+(a.dueDate?' due on '+fmtDate(a.dueDate):'')+'. Thank you.');
+  add('🧾 Statement',()=>{
+    const lines=payments.filter(p=>!p.reversed&&p.reversalOf==null).reverse()
+      .map(p=>fmtDate(p.date)+'  '+(p.cashDirection==='in'?'received ':'gave ')+money(p.amount));
+    const flip=a.balance<0;
+    const who=Math.abs(a.balance)<0.01?'Settled':((a.mode==='owes_me')!==flip?a.name+' owes: ':'I owe '+a.name+': ')+money(a.balance);
+    return 'Statement for '+a.name+'\n'+lines.join('\n')+'\n'+who;
+  });
+  body.querySelector('.detail-actions').after(row);
+}
+
 /* ===== WHERE YOUR KWACHA GOES ===== */
 function renderWhereCard(){
   const anchor=document.getElementById('homeInsightCard');
@@ -1371,7 +1408,14 @@ function renderWhereCard(){
   html+=title('Small leaks (K1,000 or less, 3+ times)')+
     (leaks.length?leaks.map(g=>row(escapeHtml(g.name)+', '+g.n+' times',fmt(g.sum))).join(''):small('None found this month'));
 
-  box.innerHTML=html;
+  const at=Number(localStorage.getItem('kwacha_last_backup'))||0;
+  const age=at?Math.floor((Date.now()-at)/86400000):null;
+  const note=age===null?'No backup recorded yet.':age===0?'Last backup: today.':'Last backup was '+age+' day(s) ago.';
+  box.innerHTML='<div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:12px;font-size:12px;'+(age===null||age>=7?'color:var(--red);':'color:var(--text-2);')+'"><span>'+note+'</span>'+
+    '<button type="button" id="hideBal" style="background:none;border:none;color:var(--accent);white-space:nowrap;">'+(state.settings.hideBalances?'👁 Show':'🙈 Hide')+' balances</button></div>'+html;
+  box.querySelector('#hideBal').addEventListener('click',()=>{
+    state.settings.hideBalances=!state.settings.hideBalances;saveState();renderAll();renderHomeDashboard();
+  });
   box.querySelector('#setPayday').addEventListener('click',()=>{
     const v=prompt('Which day of the month do you get paid? (1-31)',payday);
     if(v===null) return;
@@ -3240,7 +3284,7 @@ function openEntrySheet(presetType,editEntry){
       </div>
       <div class="form-group">
         <label class="form-label">Amount</label>
-        <input type="number" id="entryAmt" placeholder="0" inputmode="decimal" value="${editEntry?editEntry.amount:''}">
+        <input type="text" id="entryAmt" placeholder="0 or 1500+750" inputmode="tel" value="${editEntry?editEntry.amount:''}">
         <div class="quick-amounts">
           <button data-quick="50">+50</button><button data-quick="100">+100</button>
           <button data-quick="500">+500</button><button data-quick="1000">+1000</button>
@@ -3296,7 +3340,7 @@ ${!editEntry?`<div class="form-group">
   sheet.querySelectorAll('[data-quick]').forEach(b=>{
     b.addEventListener('click',()=>{
       const inp=sheet.querySelector('#entryAmt');
-      inp.value=(parseFloat(inp.value)||0)+(parseFloat(b.dataset.quick)||0);
+      inp.value=(sumAmount(inp.value)||0)+(parseFloat(b.dataset.quick)||0);
     });
   });
   // Remember category by note
@@ -3355,7 +3399,7 @@ ${!editEntry?`<div class="form-group">
   sheet.querySelector('#entryCancel').addEventListener('click',()=>sheet.remove());
   sheet.addEventListener('click',(e)=>{if(e.target===sheet)sheet.remove();});
   sheet.querySelector('#entrySave').addEventListener('click',()=>{
-  const amt=parseFloat(sheet.querySelector('#entryAmt').value);
+  const amt=sumAmount(sheet.querySelector('#entryAmt').value);
   if(!amt||amt<=0){toast('Enter a valid amount');return;}
 // Wallet protection: block expenses beyond available balance
 if(type==='expense'){
@@ -4261,6 +4305,7 @@ const modeText = isZero ? 'Even' : (a.mode==='owes_me'?'Owes you':'You owe');
     </div>` : '';
 
   const body=document.getElementById('detailBody');
+  setTimeout(()=>addShareButtons(a,payments),0);
   body.innerHTML=`
     <div class="detail-balance-card">
       <div class="agent-avatar" style="margin:0 auto 12px;width:64px;height:64px;font-size:26px;background:${bg};">${(a.name[0]||'?').toUpperCase()}</div>
@@ -6191,6 +6236,7 @@ document.getElementById('exportBtn').addEventListener('click', async () => {
         encoding: 'utf8',
         recursive: true
       });
+      localStorage.setItem('kwacha_last_backup',Date.now());renderWhereCard();
       toast(`Saved · Documents/${filename}`);
 
       // Offer share so you can move it anywhere
@@ -6221,6 +6267,7 @@ document.getElementById('exportBtn').addEventListener('click', async () => {
     document.body.appendChild(a);
     a.click();
     setTimeout(()=>{ document.body.removeChild(a); URL.revokeObjectURL(url); }, 200);
+    localStorage.setItem('kwacha_last_backup',Date.now());renderWhereCard();
     toast('Backup downloaded');
   }catch(err){
     toast('Export failed: ' + (err.message || 'unknown'));
