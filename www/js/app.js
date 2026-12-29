@@ -1102,7 +1102,8 @@ function requirePin(message, onSuccess){
     return;
   }
   const v = input.value.trim();
-  if(simpleHash(v) === storedPin){
+  if(pinMatches(v,storedPin)){
+    upgradePin(v);
     pinAttempts=0;pinLockoutUntil=0;
     localStorage.removeItem('pin_attempts');
     localStorage.removeItem('pin_lockout_until');
@@ -1224,7 +1225,8 @@ function handlePinInput(num){
     pinBuffer+=num;updatePinDots();
     if(pinBuffer.length===4){
       setTimeout(()=>{
-if(simpleHash(pinBuffer)===storedPin){
+if(pinMatches(pinBuffer,storedPin)){
+  upgradePin(pinBuffer);
   pinAttempts=0;pinLockoutUntil=0;
   localStorage.removeItem('pin_attempts');
   localStorage.removeItem('pin_lockout_until');
@@ -1583,7 +1585,7 @@ function formSheet(title,fields,onSave){
     fields.map(f=>'<div class="form-group"><label class="form-label"></label><input data-f="'+f.id+'" type="'+(f.type||'text')+'"'+(f.num?' inputmode="tel" placeholder="0"':'')+(f.type==='password'?' inputmode="numeric" maxlength="4" autocomplete="off"':'')+'></div>').join('')+
     '<div class="btn-row"><button type="button" class="btn btn-secondary">Cancel</button><button type="button" class="btn btn-primary">Save</button></div></div>';
   o.querySelector('.sheet-title').textContent=title;
-  fields.forEach((f,i)=>{o.querySelectorAll('.form-label')[i].textContent=f.label;o.querySelector('[data-f="'+f.id+'"]').value=f.value??'';});
+  fields.forEach((f,i)=>{if(f.type==='secret')o.querySelector('[data-f="'+f.id+'"]').type='password';o.querySelectorAll('.form-label')[i].textContent=f.label;o.querySelector('[data-f="'+f.id+'"]').value=f.value??'';});
   const [cancel,save]=o.querySelectorAll('.btn-row button');
   cancel.addEventListener('click',()=>o.remove());
   save.addEventListener('click',()=>{
@@ -6212,7 +6214,7 @@ document.getElementById('setPinBtn').addEventListener('click',()=>{
   const fields=[{id:'np',label:had?'New PIN (leave both empty to remove)':'New 4-digit PIN',type:'password',optional:had},{id:'again',label:'Type the new PIN again',type:'password',optional:had}];
   if(had) fields.unshift({id:'cur',label:'Current PIN',type:'password'});
   formSheet(had?'Change PIN':'Set PIN',fields,o=>{
-    if(had&&simpleHash(o.cur)!==storedPin){toast('Wrong current PIN');return false;}
+    if(had&&!pinMatches(o.cur,storedPin)){toast('Wrong current PIN');return false;}
     if(o.np!==o.again){toast('The new PINs do not match');return false;}
     if(o.np===''){
       if(!confirm('Remove your PIN?')) return false;
@@ -6221,9 +6223,9 @@ document.getElementById('setPinBtn').addEventListener('click',()=>{
       toast('PIN removed');
     }else{
       if(!/^\d{4}$/.test(o.np)){toast('PIN must be 4 digits');return false;}
-      storedPin=simpleHash(o.np);localStorage.setItem(PIN_KEY,storedPin);
+      storedPin=makePinHash(o.np);localStorage.setItem(PIN_KEY,storedPin);
       const recovery=generateRecoveryCode();
-      storedRecoveryHash=simpleHash(normalizeRecovery(recovery));
+      storedRecoveryHash=makePinHash(normalizeRecovery(recovery));
       localStorage.setItem(RECOVERY_KEY,storedRecoveryHash);
       setTimeout(()=>showRecoveryCodeModal(recovery),0);
     }
@@ -6341,7 +6343,7 @@ document.getElementById('regenRecoveryBtn').addEventListener('click',()=>{
   if(!storedPin){ toast('Set a PIN first'); return; }
   requirePin('Regenerating will invalidate your old recovery code.', () => {
     const recovery=generateRecoveryCode();
-    storedRecoveryHash=simpleHash(normalizeRecovery(recovery));
+    storedRecoveryHash=makePinHash(normalizeRecovery(recovery));
     localStorage.setItem(RECOVERY_KEY,storedRecoveryHash);
     updateRecoverySub();
     showRecoveryCodeModal(recovery);
@@ -6389,7 +6391,7 @@ function openForgotPinSheet(){
   function verify(){
     const raw=input.value.trim();
     if(!raw){ toast('Enter the recovery code'); return; }
-    if(simpleHash(normalizeRecovery(raw))===storedRecoveryHash){
+    if(pinMatches(normalizeRecovery(raw),storedRecoveryHash)){
       sheet.remove();
       promptForNewPin();
     } else {
@@ -6432,13 +6434,13 @@ function promptForNewPin(){
     const b=p2.value.trim();
     if(!/^\d{4}$/.test(a)){ toast('PIN must be 4 digits'); return; }
     if(a!==b){ toast('PINs do not match'); p2.value=''; p2.focus(); return; }
-    storedPin=simpleHash(a);
+    storedPin=makePinHash(a);
     localStorage.setItem(PIN_KEY,storedPin);
     pinAttempts=0; pinLockoutUntil=0;
     localStorage.removeItem('pin_attempts');
     localStorage.removeItem('pin_lockout_until');
     const recovery=generateRecoveryCode();
-    storedRecoveryHash=simpleHash(normalizeRecovery(recovery));
+    storedRecoveryHash=makePinHash(normalizeRecovery(recovery));
     localStorage.setItem(RECOVERY_KEY,storedRecoveryHash);
     sheet.remove();
     showRecoveryCodeModal(recovery);
@@ -6538,7 +6540,9 @@ if(csvBtn) csvBtn.addEventListener('click', async () => {
   }catch(err){ toast('Export failed'); }
 });
 document.getElementById('exportBtn').addEventListener('click', async () => {
-  const data = JSON.stringify(state);
+  let data;
+  try{ data = await packBackup(JSON.stringify(state)); }
+  catch(e){ console.error(e); toast('Could not protect the backup. Nothing was saved.'); return; }
   const filename = `kwacha_backup_${Date.now()}.json`;
 
   const cap = window.Capacitor;
@@ -6608,6 +6612,14 @@ document.getElementById('importFile').addEventListener('change',(e)=>{
       }catch(_){}
     }
 
+    if(data && data.kwachaEncrypted){
+      e.target.value = '';
+      formSheet('Protected backup',[{id:'pw',label:'Backup password',type:'secret'}],o=>{
+        openBackup(data,o.pw).then(txt=>reader.onload({target:{result:txt}}))
+          .catch(()=>alert('Wrong password or damaged file. Your records are unchanged.'));
+      });
+      return;
+    }
     const problem = data ? checkBackup(data) : 'Not a Kwacha backup.';
     if(problem){
       alert('Restore cancelled. Your records are unchanged.\n\n' + problem);
@@ -6685,6 +6697,114 @@ document.getElementById('notifBtn').addEventListener('click',()=>{
   if(overdue.length===0){toast('No overdue accounts');return;}
   toast(`${overdue.length} overdue: ${overdue.map(a=>a.name).join(', ')}`);
 });
+
+/* ===== PIN HASHING (salted, repeated SHA-256) ===== */
+function sha256(bytes){
+  const K=[],H=[];let n=2;
+  const frac=x=>((x-Math.floor(x))*4294967296)|0;
+  while(K.length<64){let prime=true;for(let d=2;d*d<=n;d++)if(n%d===0){prime=false;break;}
+    if(prime){if(H.length<8)H.push(frac(Math.sqrt(n)));K.push(frac(Math.cbrt(n)));}n++;}
+  const len=((bytes.length+8)>>6)+1, w=new Int32Array(len*16);
+  bytes.forEach((b,i)=>w[i>>2]|=b<<(24-(i%4)*8));
+  w[bytes.length>>2]|=0x80<<(24-(bytes.length%4)*8); w[len*16-1]=bytes.length*8;
+  const r=(x,k)=>(x>>>k)|(x<<(32-k)), m=new Int32Array(64);
+  for(let o=0;o<w.length;o+=16){
+    let [a,b,c,d,e,f,g,h]=H;
+    for(let t=0;t<64;t++){
+      m[t]=t<16?w[o+t]:(m[t-16]+m[t-7]+(r(m[t-15],7)^r(m[t-15],18)^(m[t-15]>>>3))+(r(m[t-2],17)^r(m[t-2],19)^(m[t-2]>>>10)))|0;
+      const x=(h+(r(e,6)^r(e,11)^r(e,25))+((e&f)^(~e&g))+K[t]+m[t])|0;
+      const y=((r(a,2)^r(a,13)^r(a,22))+((a&b)^(a&c)^(b&c)))|0;
+      h=g;g=f;f=e;e=(d+x)|0;d=c;c=b;b=a;a=(x+y)|0;
+    }
+    [a,b,c,d,e,f,g,h].forEach((v,i)=>H[i]=(H[i]+v)|0);
+  }
+  return H.flatMap(v=>[v>>>24&255,v>>>16&255,v>>>8&255,v&255]);
+}
+const toHex=a=>Array.from(a,b=>b.toString(16).padStart(2,'0')).join('');
+const fromHex=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16));
+function slowHash(v,salt){
+  const base=Array.from(new TextEncoder().encode(salt+':'+v));
+  let h=sha256(base);
+  for(let i=0;i<3000;i++) h=sha256(h.concat(base));
+  return toHex(h);
+}
+function makePinHash(v){
+  const salt=toHex(crypto.getRandomValues(new Uint8Array(16)));
+  return 's2:'+salt+':'+slowHash(v,salt);
+}
+function pinMatches(v,stored){
+  if(!stored) return false;
+  if(!stored.startsWith('s2:')) return simpleHash(v)===stored; // PIN saved by an older version
+  const [,salt,hash]=stored.split(':');
+  return slowHash(v,salt)===hash;
+}
+function upgradePin(v){
+  if(storedPin&&!storedPin.startsWith('s2:')){ storedPin=makePinHash(v); localStorage.setItem(PIN_KEY,storedPin); }
+}
+
+/* ===== PROTECTED AND AUTOMATIC BACKUPS ===== */
+const BK_KEY='kwacha_backup_key';
+async function deriveKey(password,salt){
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:250000,hash:'SHA-256'},base,256));
+}
+const aes=(raw,use)=>crypto.subtle.importKey('raw',raw,'AES-GCM',false,[use]);
+function toB64(u){let t='';for(let i=0;i<u.length;i+=8192)t+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(t);}
+async function packBackup(json){
+  const saved=localStorage.getItem(BK_KEY);
+  if(!saved) return json;
+  const {salt,key}=JSON.parse(saved), iv=crypto.getRandomValues(new Uint8Array(12));
+  const out=await crypto.subtle.encrypt({name:'AES-GCM',iv},await aes(fromHex(key),'encrypt'),new TextEncoder().encode(json));
+  return JSON.stringify({kwachaEncrypted:1,salt,iv:toHex(iv),data:toB64(new Uint8Array(out))});
+}
+async function openBackup(file,password){
+  const key=await deriveKey(password,fromHex(file.salt));
+  const out=await crypto.subtle.decrypt({name:'AES-GCM',iv:fromHex(file.iv)},await aes(key,'decrypt'),Uint8Array.from(atob(file.data),c=>c.charCodeAt(0)));
+  return new TextDecoder().decode(out);
+}
+let autoBusy=false;
+async function autoBackup(){
+  const FS=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.Filesystem;
+  if(!FS||autoBusy||loadFailed||!state.settings.autoBackup) return;
+  if(Date.now()-Number(localStorage.getItem('kwacha_last_auto')||0)<7*86400000) return;
+  autoBusy=true;
+  try{
+    const path='kwacha_auto_'+Date.now()+'.json';
+    await FS.writeFile({path,data:await packBackup(JSON.stringify(state)),directory:'DOCUMENTS',encoding:'utf8',recursive:true});
+    const files=JSON.parse(localStorage.getItem('kwacha_auto_files')||'[]');files.push(path);
+    while(files.length>3) await FS.deleteFile({path:files.shift(),directory:'DOCUMENTS'}).catch(()=>{});
+    localStorage.setItem('kwacha_auto_files',JSON.stringify(files));
+    localStorage.setItem('kwacha_last_auto',Date.now());
+    backupCard();
+  }catch(e){console.error(e);toast('Automatic backup failed');}
+  autoBusy=false;
+}
+function backupCard(){
+  const locked=!!localStorage.getItem(BK_KEY), last=Number(localStorage.getItem('kwacha_last_auto'));
+  const row=(label,sub,fn)=>{
+    const d=document.createElement('div');d.className='settings-item';d.style.cursor='pointer';
+    d.innerHTML='<div><div class="settings-item-label"></div><div class="settings-item-sub"></div></div>';
+    d.querySelector('.settings-item-label').textContent=label;d.querySelector('.settings-item-sub').textContent=sub;
+    d.addEventListener('click',fn);return d;
+  };
+  placeCard('secBackup','settingsScreen',[
+    row('Backup password: '+(locked?'ON':'OFF'),'If you forget it, those backups cannot be opened',()=>requirePin('Change backup password',()=>{
+      formSheet('Backup password',[{id:'a',label:'New password (8 or more, empty = off)',type:'secret',optional:true},{id:'b',label:'Type it again',type:'secret',optional:true}],o=>{
+        if(o.a!==o.b){toast('Passwords do not match');return false;}
+        if(!o.a){localStorage.removeItem(BK_KEY);backupCard();toast('Backup password off');return;}
+        if(o.a.length<8){toast('Use at least 8 characters');return false;}
+        const salt=crypto.getRandomValues(new Uint8Array(16));
+        deriveKey(o.a,salt).then(k=>{localStorage.setItem(BK_KEY,JSON.stringify({salt:toHex(salt),key:toHex(k)}));backupCard();toast('Backup password set');})
+          .catch(()=>alert('Could not set the password.'));
+      });
+    })),
+    row('Weekly automatic backup: '+(state.settings.autoBackup?'ON':'OFF'),last?'Last: '+fmtDate(new Date(last).toISOString())+' · Documents folder':'Keeps 3 copies in Documents',()=>{
+      state.settings.autoBackup=!state.settings.autoBackup;saveState();backupCard();autoBackup();
+    })
+  ]);
+}
+setTimeout(()=>{backupCard();autoBackup();},1500);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoBackup();});
 
 /* ===== AUTO-LOCK ===== */
 // Lock after 1 minute without touching the app
