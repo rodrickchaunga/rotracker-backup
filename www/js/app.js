@@ -6907,19 +6907,39 @@ function answerQuestion(text){
   if(/spen[dt]|expense|cost|used/.test(q)||(given&&/what about|and /.test(q))) return 'Spent '+per.label+': '+fmt(sum(exp))+' in '+exp.length+' record(s).'+span(per);
   return 'I did not understand that. Try a button above, or ask about spending, income, debts, a person, goals, bills or "can I afford 20000".';
 }
+const ASK_MENU=['Summary this month','Where did my money go','Compare with last month','Who owes me','What do I owe','How long will my money last','Biggest expenses','My goals','Unpaid bills','Forecast end of month','Net worth'];
 function openAssistant(){
   const o=document.createElement('div');o.className='overlay';
-  o.innerHTML='<div class="sheet" style="height:85vh;display:flex;flex-direction:column;"><div class="sheet-handle"></div><div class="sheet-title">💬 Ask Kwacha (offline)</div><div id="askLog" style="flex:1;overflow-y:auto;"></div><div id="askChips" style="display:flex;gap:6px;overflow-x:auto;padding:8px 0;flex:none;"></div><div class="form-group"><input id="askInput" placeholder="Ask about your money"></div><div class="btn-row"><button type="button" class="btn btn-secondary">Close</button><button type="button" class="btn btn-primary">Ask</button></div></div>';
+  o.innerHTML='<div class="sheet" style="height:85vh;display:flex;flex-direction:column;"><div class="sheet-handle"></div><div class="sheet-title">💬 Ask Kwacha (offline)</div><div id="askLog" style="flex:1;overflow-y:auto;"></div><div class="form-group"><input id="askInput" placeholder="Type anything to start"></div><div class="btn-row"><button type="button" class="btn btn-secondary">Close</button><button type="button" class="btn btn-primary">Send</button></div></div>';
   const log=o.querySelector('#askLog'), input=o.querySelector('#askInput');
-  const say=(t,me)=>{const b=document.createElement('div');b.textContent=t;b.style.cssText='white-space:pre-line;font-size:14px;padding:10px 12px;border-radius:14px;margin:6px 0;border:1px solid var(--border);'+(me?'margin-left:40px;background:var(--accent);color:#fff;':'margin-right:24px;');log.appendChild(b);log.scrollTop=log.scrollHeight;};
-  const ask=t=>{if(!t.trim())return;say(t,true);try{say(answerQuestion(t));}catch(e){console.error(e);say('I could not work that out.');}input.value='';};
-  ['Summary this month','Where did my money go','Compare with last month','Who owes me','What do I owe','Can my money last, how long','Biggest expenses','My goals','Unpaid bills','Forecast end of month','Net worth'].forEach(t=>{
-    const c=document.createElement('button');c.type='button';c.className='chip';c.style.flex='none';c.textContent=t;c.addEventListener('click',()=>ask(t));o.querySelector('#askChips').appendChild(c);
-  });
+  let started=false;
+  const say=(t,me)=>{const b=document.createElement('div');b.textContent=t;b.style.cssText='white-space:pre-line;font-size:14px;padding:10px 12px;border-radius:14px;margin:6px 0;border:1px solid var(--border);'+(me?'margin-left:40px;background:var(--accent);color:#fff;':'margin-right:24px;');log.appendChild(b);log.scrollTop=log.scrollHeight;return b;};
+  const reply=t=>{try{say(answerQuestion(t));}catch(e){console.error(e);say('I could not work that out.');}};
+  const menu=()=>{
+    const box=say('What would you like to know? Tap one, or type exit to leave.');
+    ASK_MENU.forEach(t=>{
+      const c=document.createElement('button');c.type='button';c.className='chip';c.textContent=t;c.style.margin='6px 6px 0 0';
+      c.addEventListener('click',()=>{
+        box.querySelectorAll('button').forEach(x=>{x.disabled=true;if(x!==c)x.style.opacity='.35';});
+        c.classList.add('active');c.style.cssText='display:block;width:100%;margin:10px 0;padding:14px;';
+        say(t,true);reply(t);say('Type menu for more, or exit to leave.');
+        c.scrollIntoView({block:'nearest'});log.scrollTop=log.scrollHeight;
+      });
+      box.appendChild(c);
+    });
+    log.scrollTop=log.scrollHeight;
+  };
+  const send=()=>{
+    const t=input.value.trim();if(!t)return;input.value='';say(t,true);
+    if(/^exit[.! ]*$/i.test(t)){started=false;say('Thank you for using Kwacha. Spend wisely! 👋');return;}
+    if(!started||/^menu$/i.test(t)){started=true;menu();return;}
+    let a='';try{a=answerQuestion(t);}catch(e){console.error(e);}
+    if(!a||a.startsWith('I did not understand')) menu(); else say(a);
+  };
   const [close,go]=o.querySelectorAll('.btn-row button');
-  close.addEventListener('click',()=>o.remove());go.addEventListener('click',()=>ask(input.value));
-  input.addEventListener('keydown',e=>{if(e.key==='Enter')ask(input.value);});
-  say('Ask me about your records. I work offline and never change anything.');
+  close.addEventListener('click',()=>o.remove());go.addEventListener('click',send);
+  input.addEventListener('keydown',e=>{if(e.key==='Enter')send();});
+  say('Hello! Type anything to start.');
   document.body.appendChild(o);
 }
 setTimeout(()=>{
@@ -6939,7 +6959,12 @@ setTimeout(()=>{
   },2000);
   const check=()=>setTimeout(()=>{
     const w=plugin();if(!w) return;
-    w.consume().then(r=>{if(r.action==='add') openAddEntrySheet('expense');}).catch(()=>{});
+    w.consume().then(r=>{
+      if(r.action!=='add') return;
+      const open=()=>{const ls=document.getElementById('lockScreen');
+        if(ls&&!ls.classList.contains('hidden')) setTimeout(open,500); else openAddEntrySheet('expense');};
+      open();
+    }).catch(()=>{});
   },700);
   check();
   document.addEventListener('visibilitychange',()=>{if(!document.hidden) check();});
@@ -6957,6 +6982,13 @@ setInterval(()=>{
   pinBuffer=''; updatePinDots();
   ls.classList.remove('hidden');
 },2000);
+// Forms opened FROM the lock screen (forgot PIN, new PIN, recovery code) go above it
+new MutationObserver(list=>{
+  const ls=document.getElementById('lockScreen');
+  if(!ls||ls.classList.contains('hidden')) return;
+  list.forEach(m=>m.addedNodes.forEach(n=>{if(n.classList&&n.classList.contains('overlay'))n.style.zIndex='100001';}));
+}).observe(document.body,{childList:true});
+(function(){const t=document.getElementById('toast');if(t)t.style.zIndex='100002';})();
 // The lock screen must cover any open form
 (function(){const ls=document.getElementById('lockScreen');if(ls) ls.style.zIndex='100000';})();
 let lastHidden=0;
@@ -8581,12 +8613,12 @@ updatePinDots();
     if(!startY) return;
     const y = e.touches ? e.touches[0].clientY : e.clientY;
     pullDist = y - startY;
-    if(pullDist > 8 && pullDist < 120 && window.scrollY <= 5){
+    if(pullDist > 40 && pullDist < 220 && window.scrollY <= 5){
       if(!isPulling){
         isPulling = true;
         if(!indicator) indicator = createIndicator();
       }
-      const offset = Math.min(pullDist - 60, 20);
+      const offset = Math.min(pullDist - 130, 20);
       indicator.style.transform = `translate(-50%, ${offset}px)`;
     }
   }
@@ -8596,7 +8628,7 @@ updatePinDots();
       startY = 0;
       return;
     }
-    if(pullDist > 80){
+    if(pullDist > 150){
       if(indicator){
         indicator.style.transform = 'translate(-50%, 20px)';
       }
@@ -8642,8 +8674,8 @@ updatePinDots();
   let startX = 0, startY = 0;
   let tracking = false;
   let isHorizontal = null; // null = undecided, true = horizontal swipe, false = vertical
-  const MIN_DX = 70;       // px required for a swipe
-  const MAX_DY = 60;       // if vertical movement exceeds this, abort
+  const MIN_DX = 40;       // px required for a swipe
+  const MAX_DY = 90;       // if vertical movement exceeds this, abort
 
   function getActiveScreen(){
     const el = document.querySelector('.screen.active');
@@ -8686,7 +8718,7 @@ updatePinDots();
         tracking = false;
         return;
       }
-      if(Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2){
+      if(Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)){
         isHorizontal = true;
       }
     }
