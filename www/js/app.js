@@ -1372,7 +1372,8 @@ function addEyeButton(){
     b.style.cssText='position:absolute;top:14px;right:14px;z-index:5;min-width:44px;height:44px;padding:0 12px;border:none;border-radius:22px;background:rgba(255,255,255,.22);color:#fff;font-size:15px;font-weight:700;';
     b.addEventListener('click',e=>{
       e.stopPropagation();
-      state.settings.hideBalances=!state.settings.hideBalances;saveState();renderAll();renderHomeDashboard();
+      const flip=()=>{state.settings.hideBalances=!state.settings.hideBalances;saveState();renderAll();renderHomeDashboard();};
+      if(state.settings.hideBalances) requirePin('Enter your PIN to show balances',flip); else flip();
     });
     card.appendChild(b);
   }
@@ -1579,7 +1580,7 @@ function renderToolsCard(){
 function formSheet(title,fields,onSave){
   const o=document.createElement('div');o.className='overlay';
   o.innerHTML='<div class="sheet"><div class="sheet-handle"></div><div class="sheet-title"></div>'+
-    fields.map(f=>'<div class="form-group"><label class="form-label"></label><input data-f="'+f.id+'" type="'+(f.type||'text')+'"'+(f.num?' inputmode="tel" placeholder="0"':'')+'></div>').join('')+
+    fields.map(f=>'<div class="form-group"><label class="form-label"></label><input data-f="'+f.id+'" type="'+(f.type||'text')+'"'+(f.num?' inputmode="tel" placeholder="0"':'')+(f.type==='password'?' inputmode="numeric" maxlength="4" autocomplete="off"':'')+'></div>').join('')+
     '<div class="btn-row"><button type="button" class="btn btn-secondary">Cancel</button><button type="button" class="btn btn-primary">Save</button></div></div>';
   o.querySelector('.sheet-title').textContent=title;
   fields.forEach((f,i)=>{o.querySelectorAll('.form-label')[i].textContent=f.label;o.querySelector('[data-f="'+f.id+'"]').value=f.value??'';});
@@ -4006,8 +4007,9 @@ function renderBudgetsList(){
     const catId = b.dataset.editbudget;
     const cat = getCat(catId);
     const current = state.settings.budgets[catId] || 0;
-    const v = prompt(`New monthly limit for ${cat.emoji} ${cat.name}:`, current);
-    if(v === null) return;
+    const v = b._v;
+    if(v === undefined){ formSheet('Budget: '+cat.emoji+' '+cat.name,[{id:'n',label:'Monthly limit',num:true,value:current||''}],o=>{b._v=o.n;b.click();}); return; }
+    delete b._v;
     const n = parseFloat(v);
     if(isNaN(n) || n <= 0){ toast('Enter a valid amount'); return; }
     state.settings.budgets[catId] = n;
@@ -4431,9 +4433,10 @@ list.querySelectorAll('[data-goalhist]').forEach(b=>{
   list.querySelectorAll('[data-addgoal]').forEach(b=>{
     b.addEventListener('click',()=>{
       const g=state.goals.find(x=>x.id===Number(b.dataset.addgoal));if(!g)return;
-      const v=prompt(`Add funds to "${g.name}" (from wallet):`,'');
-if(v===null)return;
-const amt=parseFloat(v);
+      const v=b._v;
+      if(v===undefined){ formSheet('Add to '+g.name,[{id:'n',label:'Amount (wallet: '+fmt(state.settings.walletBalance)+')',num:true}],o=>{b._v=o.n;b.click();}); return; }
+      delete b._v;
+const amt=v;
 if(!amt||amt<=0){toast('Enter an amount');return;}
 const remaining = Math.max(g.target - g.current, 0);
 if(amt > remaining){
@@ -6111,11 +6114,15 @@ if(rangeChips){
     const chip = e.target.closest('.chip'); if(!chip) return;
     const val = chip.dataset.srange;
     if(val === 'custom'){
-      // Simple prompt for start/end dates
-      const s = prompt('Start date (YYYY-MM-DD):', statsCustomStart || new Date().toISOString().slice(0,10));
-      if(s === null) return;
-      const e2 = prompt('End date (YYYY-MM-DD):', statsCustomEnd || new Date().toISOString().slice(0,10));
-      if(e2 === null) return;
+      if(!chip._v){
+        const t=new Date().toISOString().slice(0,10);
+        formSheet('Custom date range',[{id:'s',label:'Start date',type:'date',value:statsCustomStart||t},{id:'e',label:'End date',type:'date',value:statsCustomEnd||t}],o=>{
+          if(o.s>o.e){toast('Start date must be before end date');return false;}
+          chip._v=o;chip.click();
+        });
+        return;
+      }
+      const s=chip._v.s, e2=chip._v.e; delete chip._v;
       if(isNaN(new Date(s).getTime()) || isNaN(new Date(e2).getTime())){
         toast('Invalid date format');
         return;
@@ -6164,8 +6171,10 @@ function updateNameSub(){
 }
 document.getElementById('editNameBtn').addEventListener('click', () => {
   const current = state.settings.userName || '';
-  const v = prompt('What should we call you?', current);
-  if(v === null) return;
+  const btn = document.getElementById('editNameBtn');
+  const v = btn._v;
+  if(v === undefined){ formSheet('Your name',[{id:'n',label:'What should we call you?',value:current,optional:true}],o=>{btn._v=o.n;btn.click();}); return; }
+  delete btn._v;
   state.settings.userName = v.trim();
   saveState();
   updateNameSub();
@@ -6199,24 +6208,27 @@ function normalizeRecovery(s){
 }
 
 document.getElementById('setPinBtn').addEventListener('click',()=>{
-  const cur=storedPin?prompt('Enter current PIN to change:'):null;
-  if(storedPin&&simpleHash(cur)!==storedPin){toast('Wrong current PIN');return;}
-  const np=prompt('Enter new 4-digit PIN (or leave blank to remove):','');
-  if(np===null)return;
-  if(np===''){
-    storedPin=null;localStorage.removeItem(PIN_KEY);
-    storedRecoveryHash=null;localStorage.removeItem(RECOVERY_KEY);
-    toast('PIN removed');
-  }
-  else if(/^\d{4}$/.test(np)){
-    storedPin=simpleHash(np);localStorage.setItem(PIN_KEY,storedPin);
-    const recovery=generateRecoveryCode();
-    storedRecoveryHash=simpleHash(normalizeRecovery(recovery));
-    localStorage.setItem(RECOVERY_KEY,storedRecoveryHash);
-    showRecoveryCodeModal(recovery);
-  }
-  else toast('PIN must be 4 digits');
-  document.getElementById('pinStatus').textContent=storedPin?'PIN is set':'No PIN set';
+  const had=!!storedPin;
+  const fields=[{id:'np',label:had?'New PIN (leave both empty to remove)':'New 4-digit PIN',type:'password',optional:had},{id:'again',label:'Type the new PIN again',type:'password',optional:had}];
+  if(had) fields.unshift({id:'cur',label:'Current PIN',type:'password'});
+  formSheet(had?'Change PIN':'Set PIN',fields,o=>{
+    if(had&&simpleHash(o.cur)!==storedPin){toast('Wrong current PIN');return false;}
+    if(o.np!==o.again){toast('The new PINs do not match');return false;}
+    if(o.np===''){
+      if(!confirm('Remove your PIN?')) return false;
+      storedPin=null;localStorage.removeItem(PIN_KEY);
+      storedRecoveryHash=null;localStorage.removeItem(RECOVERY_KEY);
+      toast('PIN removed');
+    }else{
+      if(!/^\d{4}$/.test(o.np)){toast('PIN must be 4 digits');return false;}
+      storedPin=simpleHash(o.np);localStorage.setItem(PIN_KEY,storedPin);
+      const recovery=generateRecoveryCode();
+      storedRecoveryHash=simpleHash(normalizeRecovery(recovery));
+      localStorage.setItem(RECOVERY_KEY,storedRecoveryHash);
+      setTimeout(()=>showRecoveryCodeModal(recovery),0);
+    }
+    document.getElementById('pinStatus').textContent=storedPin?'PIN is set':'No PIN set';
+  });
 });
 
 function showRecoveryCodeModal(code){
@@ -6452,8 +6464,9 @@ function editWallet(){
     toast('🔒 Wallet is locked to entries. Add income/expense to change it.');
     return;
   }
-  const v = prompt('Enter your starting cash balance:\n\n(This can only be set once. After this, the wallet tracks real entries only.)', state.settings.walletBalance);
-  if(v === null) return;
+  const v = editWallet._v;
+  if(v === undefined){ formSheet('Starting cash (can only be set once)',[{id:'n',label:'Cash you have now',num:true,value:state.settings.walletBalance||''}],o=>{editWallet._v=o.n;editWallet();}); return; }
+  delete editWallet._v;
   const n = parseFloat(v);
   if(isNaN(n)){ toast('Invalid number'); return; }
   if(n < 0){ toast('Wallet cannot be negative'); return; }
