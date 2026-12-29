@@ -1140,7 +1140,9 @@ function endOfMonth(d){return new Date(d.getFullYear(),d.getMonth()+1,0,23,59,59
 function startOfWeek(d){const x=startOfDay(d);const day=x.getDay();x.setDate(x.getDate()-day);return x;}
 function endOfWeek(d){const x=endOfDay(d);const day=x.getDay();x.setDate(x.getDate()+(6-day));return x;}
 function adjustWallet(amount, reason, refId){
+  const before=state.settings.walletBalance, low=state.settings.lowWallet;
   state.settings.walletBalance += amount;
+  if(low && before>=low && state.settings.walletBalance<low) setTimeout(()=>toast('⚠️ Wallet is below '+fmt(low)),1800);
   if(!state.walletLedger) state.walletLedger = [];
   state.walletLedger.push({
     delta: amount,
@@ -1349,7 +1351,15 @@ function addShareButtons(a,payments){
     const who=Math.abs(a.balance)<0.01?'Settled':((a.mode==='owes_me')!==flip?a.name+' owes: ':'I owe '+a.name+': ')+money(a.balance);
     return 'Statement for '+a.name+'\n'+lines.join('\n')+'\n'+who;
   });
+  if(owesMe&&a.status!=='settled'){
+    const f=document.createElement('button');f.type='button';f.className='btn btn-secondary';f.style.flex='1';f.textContent='🤝 Forgive';
+    f.addEventListener('click',()=>forgiveDebt(a.id));row.append(f);
+  }
   body.querySelector('.detail-actions').after(row);
+  if(a.status!=='settled'&&a.balance){
+    const age=document.createElement('div');age.style.cssText='font-size:12px;color:var(--text-2);margin-bottom:12px;';
+    age.textContent='Debt age: '+debtAge(a)+' day(s)';row.after(age);
+  }
 }
 
 // Hide/show balances from the green wallet card
@@ -1367,6 +1377,47 @@ function addEyeButton(){
     card.appendChild(b);
   }
   b.textContent=state.settings.hideBalances?'👁 Show':'🙈 Hide';
+}
+
+function debtAge(a){
+  const d=(state.debts||[]).find(x=>x.personId===a.id);
+  const from=new Date((d&&d.createdDate)||a.createdAt);
+  return Math.max(0,Math.floor((Date.now()-from)/86400000))||0;
+}
+// Close a debt owed to me without adding any money to the wallet
+function forgiveDebt(personId){
+  const a=state.people.find(x=>x.id===personId);
+  if(!a||a.mode!=='owes_me'||!(a.balance>0)) return;
+  if(!confirm('Forgive '+fmt(a.balance)+' owed by '+a.name+'? Your wallet will not change.')) return;
+  const debt=getDebt(personId), now=new Date().toISOString();
+  if(debt){debt.forgivenAmount=a.balance;debt.forgivenDate=now;debt.status='settled';debt.remainingAmount=0;debt.updatedAt=now;}
+  a.status='settled';a.balance=0;a.updatedAt=now;
+  saveState();closeDetail();renderAll();renderHomeDashboard();toast('Debt forgiven');
+}
+function addDebtAndWalletInfo(box){
+  const open=(state.people||[]).filter(a=>a.status!=='settled'&&a.balance);
+  const today=new Date();today.setHours(0,0,0,0);
+  const week=new Date(today);week.setDate(week.getDate()+7);
+  const due=open.filter(a=>a.dueDate&&new Date(a.dueDate)<week);
+  const sum=mode=>due.filter(a=>a.mode===mode).reduce((t,a)=>t+Math.abs(a.balance),0);
+  const low=state.settings.lowWallet||0;
+  const div=document.createElement('div');div.style.cssText='font-size:13px;margin-bottom:14px;';
+  let h='';
+  if(low&&state.settings.walletBalance<low) h+='<div style="color:var(--red);font-weight:700;margin-bottom:6px;">⚠️ Wallet is below '+fmt(low)+'</div>';
+  if(open.length){
+    h+='<div style="font-weight:700;">Debts</div><div>Due within 7 days or overdue: to me '+fmt(sum('owes_me'))+', from me '+fmt(sum('i_owe'))+'</div>';
+    h+=open.map(a=>({a,n:debtAge(a)})).sort((x,y)=>y.n-x.n).slice(0,3)
+      .map(x=>'<div style="color:var(--text-2);">'+escapeHtml(x.a.name)+(x.a.mode==='owes_me'?' owes me ':': I owe ')+fmt(Math.abs(x.a.balance))+' · '+x.n+' day(s)</div>').join('');
+  }
+  div.innerHTML=h+'<button type="button" style="background:none;border:none;padding:4px 0;color:var(--accent);font-size:12px;">'+(low?'Low-wallet warning: '+fmt(low):'Set a low-wallet warning')+' · change</button>';
+  div.querySelector('button').addEventListener('click',()=>{
+    const v=prompt('Warn me when my wallet is below (0 = off)',low);
+    if(v===null) return;
+    const n=Number(v.replace(/[,\s]/g,''));
+    if(!Number.isFinite(n)||n<0){toast('Enter a number');return;}
+    state.settings.lowWallet=n;saveState();renderWhereCard();
+  });
+  box.children[0].after(div);
 }
 
 /* ===== WHERE YOUR KWACHA GOES ===== */
@@ -1430,6 +1481,7 @@ function renderWhereCard(){
   const note=age===null?'No backup recorded yet.':age===0?'Last backup: today.':'Last backup was '+age+' day(s) ago.';
   box.innerHTML='<div style="margin-bottom:12px;font-size:12px;'+(age===null||age>=7?'color:var(--red);':'color:var(--text-2);')+'">'+note+'</div>'+html;
   addEyeButton();
+  addDebtAndWalletInfo(box);
   box.querySelector('#setPayday').addEventListener('click',()=>{
     const v=prompt('Which day of the month do you get paid? (1-31)',payday);
     if(v===null) return;
@@ -3370,6 +3422,23 @@ ${!editEntry?`<div class="form-group">
     sheet.querySelector('#catGrid').innerHTML=renderCatGrid();
     bindCat();
   });
+  // Record a past transaction again, dated today
+  if(editEntry){
+    const again=document.createElement('button');
+    again.type='button';again.className='btn btn-secondary';again.style.cssText='width:100%;margin-bottom:12px;';
+    again.textContent='🔁 Record again today';
+    again.addEventListener('click',()=>{
+      const old={...editEntry};
+      sheet.remove();openAddEntrySheet(old.type);
+      const sh=[...document.querySelectorAll('.overlay')].pop();
+      sh.querySelector('#entryAmt').value=old.amount;
+      sh.querySelector('#entryNote').value=old.note||'';
+      const c=sh.querySelector('#catGrid [data-cat="'+old.category+'"]');
+      if(!c){toast('Choose a category, then save');return;}
+      c.click();sh.querySelector('#entrySave').click();
+    });
+    sheet.querySelector('.sheet-title').after(again);
+  }
   // One-tap favourites
   if(!editEntry){
     const save=sheet.querySelector('#entrySave');
