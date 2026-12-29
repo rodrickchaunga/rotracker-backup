@@ -6928,6 +6928,23 @@ setTimeout(()=>{
   const b=document.createElement('button');b.type='button';b.className='icon-btn';b.textContent='💬';b.setAttribute('aria-label','Ask Kwacha');b.addEventListener('click',openAssistant);bar.prepend(b);
 },100);
 
+/* ===== WIDGET AND QUICK ADD ===== */
+(function(){
+  const plugin=()=>window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.KwachaWidget;
+  let shown=null;
+  setInterval(()=>{
+    const w=plugin();if(!w||loadFailed) return;
+    const text=fmt(Number(state.settings.walletBalance)||0); // K•••• while balances are hidden
+    if(text!==shown){shown=text;w.set({balance:text}).catch(()=>{shown=null;});}
+  },2000);
+  const check=()=>setTimeout(()=>{
+    const w=plugin();if(!w) return;
+    w.consume().then(r=>{if(r.action==='add') openAddEntrySheet('expense');}).catch(()=>{});
+  },700);
+  check();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden) check();});
+})();
+
 /* ===== AUTO-LOCK ===== */
 // Lock after 1 minute without touching the app
 let lastActive=Date.now();

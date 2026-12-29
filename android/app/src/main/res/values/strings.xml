@@ -4,4 +4,5 @@
     <string name="title_activity_main">Kwacha</string>
     <string name="package_name">mwk.rotracker</string>
     <string name="custom_url_scheme">mwk.rotracker</string>
+    <string name="add_expense">Add expense</string>
 </resources>

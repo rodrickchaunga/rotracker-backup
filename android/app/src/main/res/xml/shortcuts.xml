@@ -1,0 +1,9 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="add_expense" android:enabled="true"
+        android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/add_expense">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="mwk.rotracker" android:targetClass="mwk.rotracker.MainActivity">
+            <extra android:name="kwacha" android:value="add" />
+        </intent>
+    </shortcut>
+</shortcuts>
