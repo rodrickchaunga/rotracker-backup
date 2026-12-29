@@ -1411,11 +1411,9 @@ function addDebtAndWalletInfo(box,backupNote){
   }
   div.innerHTML=h+'<button type="button" style="background:none;border:none;padding:4px 0;color:var(--accent);font-size:12px;">'+(low?'Low-wallet warning: '+fmt(low):'Set a low-wallet warning')+' · change</button>';
   div.querySelector('button').addEventListener('click',()=>{
-    const v=prompt('Warn me when my wallet is below (0 = off)',low);
-    if(v===null) return;
-    const n=Number(v.replace(/[,\s]/g,''));
-    if(!Number.isFinite(n)||n<0){toast('Enter a number');return;}
-    state.settings.lowWallet=n;saveState();renderWhereCard();
+    formSheet('Low-wallet warning',[{id:'n',label:'Warn me below (0 = off)',num:true,value:low}],v=>{
+      state.settings.lowWallet=v.n;saveState();renderHomeDashboard();
+    });
   });
   const setting=div.querySelector('button');
   placeCard('secSettings','settingsScreen',[backupNote,setting]);
@@ -1453,39 +1451,30 @@ function renderPlanCard(){
   h+=(st.events||[]).map((v,n)=>line(escapeHtml(v.name)+(v.spent>v.budget?' ⚠️':''),fmt(v.spent)+' of '+fmt(v.budget))+button('spent','+ Spent',n)+button('delEvent','Remove',n)).join('')+button('event','+ Add event');
   // 51: evening reminder
   h+='</div><div data-sec="remind">';
-  h+=title('Reminders')+button('remind',st.reminderHour!=null?'Evening reminder at '+st.reminderHour+':00 · change':'Turn on evening reminder');
+  h+=title('Reminders')+button('remind',st.reminderHour!=null?'Evening reminder at '+String(st.reminderHour).padStart(2,'0')+':'+String(st.reminderMinute||0).padStart(2,'0')+' · change':'Turn on evening reminder');
   box.innerHTML=h+'</div>';
-  const ask=q=>{const v=prompt(q,'');return v===null?null:v.trim();};
-  const num=q=>{const v=ask(q);if(v===null||v==='')return null;const n=sumAmount(v);if(!(n>=0)){toast('Enter a number');return null;}return n;};
+  const done=()=>{saveState();renderAll();renderHomeDashboard();};
   box.querySelectorAll('[data-act]').forEach(b=>b.addEventListener('click',()=>{
     const act=b.dataset.act, n=Number(b.dataset.n);
-    if(act==='pay'){const v=num('How much can you pay each month?');if(v===null)return;st.monthlyPay=v;}
-    if(act==='wish'||act==='event'){
-      const name=ask(act==='wish'?'What do you wish to buy?':'Event name');if(!name)return;
-      const v=num(act==='wish'?'Price':'Budget');if(v===null)return;
-      if(act==='wish')(st.wishlist||(st.wishlist=[])).push({name,cost:v});
-      else (st.events||(st.events=[])).push({name,budget:v,spent:0});
-    }
+    if(act==='pay') return formSheet('Debt payoff',[{id:'v',label:'What can you pay each month?',num:true,value:st.monthlyPay||''}],v=>{st.monthlyPay=v.v;done();});
+    if(act==='wish') return formSheet('New wish',[{id:'name',label:'What do you wish to buy?'},{id:'v',label:'Price',num:true}],v=>{(st.wishlist||(st.wishlist=[])).push({name:v.name,cost:v.v});done();});
+    if(act==='event') return formSheet('New event',[{id:'name',label:'Event name'},{id:'v',label:'Budget',num:true}],v=>{(st.events||(st.events=[])).push({name:v.name,budget:v.v,spent:0});done();});
+    if(act==='spent') return formSheet('Spent on '+st.events[n].name,[{id:'v',label:'Amount (planning only, wallet unchanged)',num:true}],v=>{st.events[n].spent+=v.v;done();});
+    if(act==='remind') return formSheet('Evening reminder',[{id:'t',label:'Time (leave empty to turn off)',type:'time',optional:true,value:st.reminderHour!=null?String(st.reminderHour).padStart(2,'0')+':00':'20:00'}],v=>{
+      st.reminderHour=v.t?Number(v.t.split(':')[0]):null;st.reminderMinute=v.t?Number(v.t.split(':')[1]):0;
+      const LN=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.LocalNotifications;
+      if(v.t&&LN)LN.requestPermissions().then(scheduleReminders).catch(()=>{});
+      done();
+    });
     if(act==='up')[st.wishlist[n-1],st.wishlist[n]]=[st.wishlist[n],st.wishlist[n-1]];
     if(act==='delWish')st.wishlist.splice(n,1);
-    if(act==='spent'){const v=num('Amount spent (planning only, wallet does not change)');if(v===null)return;st.events[n].spent+=v;}
     if(act==='delEvent'){if(!confirm('Remove this event?'))return;st.events.splice(n,1);}
-    if(act==='remind'){
-      const v=ask('Hour to remind you, 0-23 (for example 20). Type off to stop.');if(!v)return;
-      const hr=Number(v);
-      if(v.toLowerCase()==='off')st.reminderHour=null;
-      else if(Number.isInteger(hr)&&hr>=0&&hr<=23){
-        st.reminderHour=hr;
-        const LN=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.LocalNotifications;
-        if(LN)LN.requestPermissions().then(scheduleReminders).catch(()=>{});
-      }else{toast('Enter 0 to 23');return;}
-    }
-    saveState();renderAll();renderHomeDashboard();
+    done();
   }));
   const sec=n=>box.querySelector('[data-sec="'+n+'"]');
-  placeCard('secYear','statsScreen',[sec('year')]);
-  placeCard('secPayoff','peopleScreen',[sec('payoff')]);
-  placeCard('secWish','goalsScreen',[sec('goals')]);
+  placeCard('secYear','toolHolder',[sec('year')]);
+  placeCard('secPayoff','toolHolder',[sec('payoff')]);
+  placeCard('secWish','toolHolder',[sec('goals')]);
   placeCard('secRemind','settingsScreen',[sec('remind')]);
 }
 // 37 and 51: phone notifications
@@ -1498,7 +1487,7 @@ function scheduleReminders(){
     if(old.length) await LN.cancel({notifications:old.map(id=>({id}))});
     const list=[], base={channelId:'kwacha_default',title:'Kwacha'};
     const hr=state.settings.reminderHour;
-    if(hr!=null) list.push({...base,id:900001,body:'Record what you spent today.',schedule:{on:{hour:hr,minute:0},allowWhileIdle:true}});
+    if(hr!=null) list.push({...base,id:900001,body:'Record what you spent today.',schedule:{on:{hour:hr,minute:state.settings.reminderMinute||0},allowWhileIdle:true}});
     (state.people||[]).filter(a=>a.status!=='settled'&&a.balance&&a.dueDate).forEach(a=>{
       [1,0].forEach(before=>{
         const at=new Date(a.dueDate);at.setDate(at.getDate()-before);at.setHours(9,0,0,0);
@@ -1564,38 +1553,81 @@ function renderToolsCard(){
   box.innerHTML=h+'</div>';
   renderPlanCard();scheduleReminders();
 
-  const ask=(q,d)=>{const v=prompt(q,d);return v===null?null:v.trim();};
   const done=()=>{saveState();renderAll();renderHomeDashboard();};
   box.querySelectorAll('[data-act]').forEach(b=>b.addEventListener('click',()=>{
     const act=b.dataset.act;
     if(act==='del'){state.settings.shopping.splice(Number(b.dataset.n),1);done();return;}
-    if(act==='add'){
-      const item=ask('What do you need to buy?','');
-      if(!item) return;
-      const c=ask('Estimated cost','');
-      if(c===null) return;
-      const cost=sumAmount(c);
-      if(!(cost>=0)){toast('Enter a number');return;}
-      (state.settings.shopping||(state.settings.shopping=[])).push({name:item,cost});done();return;
-    }
-    const v=ask(act==='limit'?'Daily spending limit (0 = off)':'How much cash do you have right now?',act==='limit'?limit:'');
-    if(v===null||v==='') return;
-    const n=sumAmount(v);
-    if(!(n>=0)){toast('Enter a number');return;}
-    if(act==='limit'){state.settings.dailyLimit=n;done();return;}
-    const diff=Math.round((n-state.settings.walletBalance)*100)/100;
-    if(!diff){toast('Your cash matches ✓');return;}
-    const reason=ask((diff<0?'Missing ':'Extra ')+'K'+Math.abs(diff).toLocaleString('en-US')+'. What happened? Cancel to keep the wallet as it is.','Not sure');
-    if(reason===null) return;
-    (state.settings.cashChecks||(state.settings.cashChecks=[])).push({date:new Date().toISOString(),diff,reason:reason||'Not sure'});
-    adjustWallet(diff,'cash_count');done();toast('Wallet updated');
+    if(act==='add') return formSheet('Add to shopping list',[{id:'name',label:'Item'},{id:'cost',label:'Estimated cost',num:true}],v=>{
+      (state.settings.shopping||(state.settings.shopping=[])).push({name:v.name,cost:v.cost});done();
+    });
+    if(act==='limit') return formSheet('Daily spending limit',[{id:'n',label:'Limit (0 = off)',num:true,value:limit}],v=>{state.settings.dailyLimit=v.n;done();});
+    formSheet('Count my cash',[{id:'n',label:'Cash you have right now',num:true},{id:'reason',label:'If it differs, what happened?',optional:true}],v=>{
+      const diff=Math.round((v.n-state.settings.walletBalance)*100)/100;
+      if(!diff){toast('Your cash matches ✓');return;}
+      if(!confirm((diff<0?'Missing ':'Extra ')+fmt(Math.abs(diff))+'. Update your wallet?')) return false;
+      (state.settings.cashChecks||(state.settings.cashChecks=[])).push({date:new Date().toISOString(),diff,reason:v.reason||'Not sure'});
+      adjustWallet(diff,'cash_count');done();toast('Wallet updated');
+    });
   }));
   const sec=n=>box.querySelector('[data-sec="'+n+'"]');
-  placeCard('secMoney','txnScreen',[sec('money'),sec('money2')]);
-  placeCard('secChanges','statsScreen',[sec('changes')]);
+  placeCard('secMoney','toolHolder',[sec('money'),sec('money2')]);
+  placeCard('secChanges','toolHolder',[sec('changes')]);
 }
 
 /* ===== WHERE YOUR KWACHA GOES ===== */
+// Entry form in the same style as the rest of the app
+function formSheet(title,fields,onSave){
+  const o=document.createElement('div');o.className='overlay';
+  o.innerHTML='<div class="sheet"><div class="sheet-handle"></div><div class="sheet-title"></div>'+
+    fields.map(f=>'<div class="form-group"><label class="form-label"></label><input data-f="'+f.id+'" type="'+(f.type||'text')+'"'+(f.num?' inputmode="tel" placeholder="0"':'')+'></div>').join('')+
+    '<div class="btn-row"><button type="button" class="btn btn-secondary">Cancel</button><button type="button" class="btn btn-primary">Save</button></div></div>';
+  o.querySelector('.sheet-title').textContent=title;
+  fields.forEach((f,i)=>{o.querySelectorAll('.form-label')[i].textContent=f.label;o.querySelector('[data-f="'+f.id+'"]').value=f.value??'';});
+  const [cancel,save]=o.querySelectorAll('.btn-row button');
+  cancel.addEventListener('click',()=>o.remove());
+  save.addEventListener('click',()=>{
+    const out={};
+    for(const f of fields){
+      const raw=o.querySelector('[data-f="'+f.id+'"]').value.trim();
+      if(!raw&&!f.optional){toast('Please fill in: '+f.label);return;}
+      out[f.id]=f.num?sumAmount(raw):raw;
+      if(f.num&&!(out[f.id]>=0)){toast('Enter a valid number');return;}
+    }
+    if(onSave(out)!==false) o.remove();
+  });
+  document.body.appendChild(o);
+}
+// Tool buttons and Settings in the top bar
+(function setupTopBar(){
+  setTimeout(()=>{
+    const holder=document.createElement('div');holder.id='toolHolder';holder.style.display='none';document.body.appendChild(holder);
+    const open=(title,ids)=>{
+      renderHomeDashboard();
+      setTimeout(()=>{
+        const o=document.createElement('div');o.className='overlay';
+        o.innerHTML='<div class="sheet" style="max-height:85vh;overflow-y:auto;"><div class="sheet-handle"></div><div class="sheet-title">'+title+'</div></div>';
+        const sheet=o.firstChild;
+        ids.forEach(id=>{const c=document.getElementById(id);if(c){c.style.margin='0 0 12px';sheet.appendChild(c);}});
+        const close=document.createElement('button');close.type='button';close.className='btn btn-secondary';close.style.width='100%';close.textContent='Close';
+        close.addEventListener('click',()=>{ids.forEach(id=>{const c=document.getElementById(id);if(c)holder.appendChild(c);});o.remove();});
+        sheet.appendChild(close);document.body.appendChild(o);
+      },30);
+    };
+    const nav=document.querySelector('.nav-item[data-screen="settingsScreen"]');
+    const tools={txnScreen:['🧰','Money tools',['secMoney']],peopleScreen:['🧮','Debt payoff',['secPayoff']],goalsScreen:['🎁','Wishes and events',['secWish']],statsScreen:['📈','Trends',['secChanges','secYear']]};
+    ['homeScreen','peopleScreen','txnScreen','goalsScreen','statsScreen'].forEach(id=>{
+      const header=document.querySelector('#'+id+' .app-header');
+      if(!header) return;
+      let bar=header.querySelector('.header-actions');
+      if(!bar){bar=document.createElement('div');bar.className='header-actions';header.appendChild(bar);}
+      const add=(icon,label,fn)=>{const b=document.createElement('button');b.type='button';b.className='icon-btn';b.title=label;b.setAttribute('aria-label',label);b.textContent=icon;b.addEventListener('click',fn);bar.appendChild(b);};
+      if(tools[id]) add(tools[id][0],tools[id][1],()=>open(tools[id][1],tools[id][2]));
+      if(nav) add('⚙️','Settings',()=>nav.click());
+    });
+    if(nav) nav.style.display='none';
+    renderHomeDashboard();
+  },0);
+})();
 function placeCard(id,screenId,nodes){
   const screen=document.getElementById(screenId);
   if(!screen) return;
@@ -1673,11 +1705,10 @@ function renderWhereCard(){
   addEyeButton();
   addDebtAndWalletInfo(box,backupNote);
   box.querySelector('#setPayday').addEventListener('click',()=>{
-    const v=prompt('Which day of the month do you get paid? (1-31)',payday);
-    if(v===null) return;
-    const d=Number(v);
-    if(!Number.isInteger(d)||d<1||d>31){toast('Enter a day from 1 to 31');return;}
-    state.settings.payday=d;saveState();renderWhereCard();
+    formSheet('Payday',[{id:'d',label:'Day of the month you get paid (1-31)',num:true,value:payday}],v=>{
+      if(!Number.isInteger(v.d)||v.d<1||v.d>31){toast('Enter a day from 1 to 31');return false;}
+      state.settings.payday=v.d;saveState();renderWhereCard();
+    });
   });
 }
 
