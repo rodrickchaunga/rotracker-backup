@@ -6687,6 +6687,19 @@ document.getElementById('notifBtn').addEventListener('click',()=>{
 });
 
 /* ===== AUTO-LOCK ===== */
+// Lock after 1 minute without touching the app
+let lastActive=Date.now();
+['pointerdown','touchstart','touchmove','keydown','input','scroll'].forEach(t=>
+  document.addEventListener(t,()=>{lastActive=Date.now();},{capture:true,passive:true}));
+setInterval(()=>{
+  const ls=document.getElementById('lockScreen');
+  if(!storedPin||!ls||!ls.classList.contains('hidden')||Date.now()-lastActive<60000) return;
+  if(document.activeElement) document.activeElement.blur(); // close the keyboard
+  pinBuffer=''; updatePinDots();
+  ls.classList.remove('hidden');
+},2000);
+// The lock screen must cover any open form
+(function(){const ls=document.getElementById('lockScreen');if(ls) ls.style.zIndex='100000';})();
 let lastHidden=0;
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
