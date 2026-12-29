@@ -6806,6 +6806,128 @@ function backupCard(){
 setTimeout(()=>{backupCard();autoBackup();},1500);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoBackup();});
 
+/* ===== OFFLINE ASSISTANT (rule-based, read-only) ===== */
+const askMemory={};
+function askPeriod(q){
+  const n=new Date(),y=n.getFullYear(),m=n.getMonth(),d=n.getDate();
+  const P=(label,a,b)=>({label,a,b});
+  const k=q.match(/(?:last|past) (\d+) days?/);
+  if(k) return P('last '+k[1]+' days',new Date(y,m,d-k[1]+1),new Date(y,m,d+1));
+  if(/yesterday/.test(q)) return P('yesterday',new Date(y,m,d-1),new Date(y,m,d));
+  if(/today/.test(q)) return P('today',new Date(y,m,d),new Date(y,m,d+1));
+  const mon=d-((n.getDay()+6)%7);
+  if(/last week/.test(q)) return P('last week',new Date(y,m,mon-7),new Date(y,m,mon));
+  if(/this week/.test(q)) return P('this week',new Date(y,m,mon),new Date(y,m,d+1));
+  if(/last month/.test(q)) return P('last month',new Date(y,m-1,1),new Date(y,m,1));
+  if(/this month/.test(q)) return P('this month',new Date(y,m,1),new Date(y,m,d+1));
+  if(/last year/.test(q)) return P(String(y-1),new Date(y-1,0,1),new Date(y,0,1));
+  if(/this year/.test(q)) return P(String(y),new Date(y,0,1),new Date(y,m,d+1));
+  const names=['january','february','march','april','may','june','july','august','september','october','november','december'];
+  const i=names.findIndex(x=>new RegExp(x==='may'?'\\b(in|during) may\\b':'\\b'+x+'\\b').test(q));
+  if(i>=0){const yy=i>m?y-1:y;return P(names[i]+' '+yy,new Date(yy,i,1),new Date(yy,i+1,1));}
+  return null;
+}
+function answerQuestion(text){
+  const q=text.toLowerCase().replace(/(\d),(\d)/g,'$1$2').replace(/[?!]/g,' ').trim();
+  if(state.settings.hideBalances) return 'Balances are hidden. Tap Show on the green card (PIN needed), then ask me again.';
+  const given=askPeriod(q), month=askPeriod('this month'), per=given||(/what about|and /.test(q)&&askMemory.per)||month;
+  const entries=(p,type)=>state.entries.filter(e=>e.type===type&&new Date(e.date)>=p.a&&new Date(e.date)<p.b);
+  const sum=l=>l.reduce((t,e)=>t+e.amount,0);
+  const cats=l=>{const o={};l.forEach(e=>o[e.category]=(o[e.category]||0)+e.amount);return Object.entries(o).sort((a,b)=>b[1]-a[1]);};
+  const cn=id=>getCat(id).name;
+  const span=p=>'\n('+fmtDate(p.a.toISOString())+' to '+fmtDate(new Date(p.b-1).toISOString())+')';
+  const open=(state.people||[]).filter(a=>a.status!=='settled'&&a.balance);
+  const owed=open.filter(a=>a.balance>0), owing=open.filter(a=>a.balance<0);
+  const tot=l=>l.reduce((t,a)=>t+Math.abs(a.balance),0);
+  const wallet=Number(state.settings.walletBalance)||0;
+  const bills=(state.bills||[]).filter(b=>!b.paid);
+  const nums=(q.match(/\d+(\.\d+)?/g)||[]).map(Number);
+  const k=q.match(/(\d+(?:\.\d+)?)\s*k\b/); const money=k?k[1]*1000:nums[0];
+  const n=new Date(), back=new Date(n.getFullYear(),n.getMonth(),n.getDate()-29);
+  const daily=sum(entries({a:back,b:new Date(n.getTime()+1)},'expense'))/30;
+
+  // projection: save X every day/week/month for N ...
+  if(/sav|put aside/.test(q)&&money&&/(day|week|month)/.test(q)&&!/goal/.test(q)){
+    const every=(q.match(/(?:every|per|a|each) (day|week|month)/)||[])[1]||(/daily/.test(q)?'day':/weekly/.test(q)?'week':'month');
+    const f=q.match(/(?:for|after|in) (\w+) (day|week|month|year)/);
+    const words={one:1,a:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,twelve:12};
+    const len=f?(Number(f[1])||words[f[1]]||0):0;
+    if(!len) return 'For how long? For example: save 5000 every week for 6 months.';
+    const days={day:1,week:7,month:30.44,year:365.25};
+    const times=Math.floor(len*days[f[2]]/days[every]+0.05);
+    return 'Saving '+fmt(money)+' every '+every+' for '+len+' '+f[2]+'(s) gives about '+fmt(money*times)+' ('+times+' payments, no interest).';
+  }
+  if(/afford|can i buy/.test(q)){
+    if(!money) return 'Tell me the price, for example: can I afford 25000?';
+    const due=sum(bills), left=wallet-due-money;
+    return (left>=0?'Yes, on your records. ':'Not safely. ')+'Wallet '+fmt(wallet)+', unpaid bills '+fmt(due)+', price '+fmt(money)+': '+(left>=0?'left '+fmt(left):'short by '+fmt(-left))+'.'+(daily&&left>=0?'\nThat covers about '+Math.floor(left/daily)+' days of your usual spending.':'');
+  }
+  const person=(state.people||[]).find(a=>a.name&&new RegExp('(^|\\W)'+a.name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'($|\\W)').test(q));
+  if(person) return !person.balance||person.status==='settled'?person.name+' has no open debt.':(person.balance>0?person.name+' owes you ':'You owe '+person.name+' ')+fmt(Math.abs(person.balance))+', for '+debtAge(person)+' day(s)'+(person.dueDate?', due '+fmtDate(person.dueDate):'')+'.';
+  if(/owes? me|owed to me|debtor/.test(q)) return owed.length?'Owed to you: '+fmt(tot(owed))+'\n'+owed.map(a=>'• '+a.name+' '+fmt(a.balance)).join('\n'):'Nobody owes you right now.';
+  if(/i owe|my debts?|who do i/.test(q)) return owing.length?'You owe '+fmt(tot(owing))+'\n'+owing.map(a=>'• '+a.name+' '+fmt(-a.balance)).join('\n'):'You owe nothing.';
+  if(/goal|target/.test(q)) return (state.goals||[]).length?state.goals.map(g=>g.name+': '+fmt(g.current||0)+' of '+fmt(g.target)+', '+fmt(Math.max(0,g.target-(g.current||0)))+' to go').join('\n'):'You have no savings goals yet.';
+  if(/net worth|worth/.test(q)){
+    const saved=(state.goals||[]).reduce((t,g)=>t+(g.current||0),0);
+    return 'About '+fmt(wallet+saved+tot(owed)-tot(owing))+'\nWallet '+fmt(wallet)+' + goals '+fmt(saved)+' + owed to you '+fmt(tot(owed))+' − you owe '+fmt(tot(owing));
+  }
+  if(/bill/.test(q)) return bills.length?'Unpaid bills: '+fmt(sum(bills))+'\n'+bills.map(b=>'• '+b.name+' '+fmt(b.amount)+', due '+fmtDate(b.dueDate)).join('\n'):'No unpaid bills.';
+  if(/last|run out|how long|how many days/.test(q)&&/money|wallet|cash|run out/.test(q)) return daily?'At your 30-day average of '+fmt(Math.round(daily))+' a day, your wallet lasts about '+Math.floor(wallet/daily)+' days.':'Not enough spending recorded to estimate.';
+  if(/balance|wallet|how much (money )?do i have/.test(q)) return 'Your wallet has '+fmt(wallet)+'.';
+  if(/forecast|predict|end of (the )?month/.test(q)){
+    const s=sum(entries(month,'expense')), d=n.getDate(), all=new Date(n.getFullYear(),n.getMonth()+1,0).getDate();
+    return d<5||!s?'Not enough data yet this month.':'At this pace you will spend about '+fmt(Math.round(s/d*all))+' this month ('+fmt(s)+' so far).';
+  }
+  if(/compare|increas|decreas|went up|went down|more than|less than|\bvs\b/.test(q)){
+    const d=n.getDate(), y=n.getFullYear(), m=n.getMonth();
+    const prevP={a:new Date(y,m-1,1),b:new Date(y,m-1,Math.min(d,new Date(y,m,0).getDate())+1)};
+    const cur=entries(month,'expense'), prev=entries(prevP,'expense');
+    if(!prev.length) return 'Not enough data: no expenses in the same days last month.';
+    const a=Object.fromEntries(cats(cur)), b=Object.fromEntries(cats(prev));
+    const diff=[...new Set([...Object.keys(a),...Object.keys(b)])].map(c=>[c,(a[c]||0)-(b[c]||0)]).filter(x=>x[1]).sort((x,z)=>z[1]-x[1]);
+    return 'This month '+fmt(sum(cur))+' vs '+fmt(sum(prev))+' in the same days last month.\n'+diff.slice(0,4).map(([c,v])=>'• '+cn(c)+(v>0?' up ':' down ')+fmt(Math.abs(v))).join('\n');
+  }
+  askMemory.per=per;
+  const all=[...getAllExpenseCats(),...getAllIncomeCats()];
+  const cat=all.find(c=>q.includes(c.name.toLowerCase())||q.includes(c.id.toLowerCase()));
+  const word=(q.match(/(?:on|for) ([a-z][a-z ]*?)(?= today| yesterday| this| last| in |$)/)||[])[1];
+  if(/income|earn|received|made/.test(q)){const l=entries(per,'income');return 'Income '+per.label+': '+fmt(sum(l))+' from '+l.length+' record(s).'+span(per);}
+  const exp=entries(per,'expense');
+  if(cat||(word&&!/what|money/.test(word))){
+    const l=cat?exp.filter(e=>e.category===cat.id):exp.filter(e=>(e.note||'').toLowerCase().includes(word.trim()));
+    askMemory.topic=cat?cat.name:word.trim();
+    return 'Spent on '+askMemory.topic+' '+per.label+': '+fmt(sum(l))+' ('+l.length+' record(s)).'+span(per);
+  }
+  if(/biggest|largest|highest/.test(q)) return exp.length?'Biggest expenses '+per.label+':\n'+[...exp].sort((a,b)=>b.amount-a.amount).slice(0,3).map(e=>'• '+(e.note||cn(e.category))+' '+fmt(e.amount)+', '+fmtDate(e.date)).join('\n'):'No expenses '+per.label+'.';
+  if(/where|top|most|categor|breakdown/.test(q)) return exp.length?'Where your money went '+per.label+':\n'+cats(exp).slice(0,5).map(([c,v])=>'• '+cn(c)+' '+fmt(v)+' ('+Math.round(v/sum(exp)*100)+'%)').join('\n')+span(per):'No expenses '+per.label+'.';
+  if(/summary|report|how am i|health|advice|doing/.test(q)){
+    const inc=sum(entries(per,'income')), out=sum(exp), top=cats(exp)[0];
+    return 'Summary, '+per.label+'\nIncome '+fmt(inc)+', expenses '+fmt(out)+', net '+fmt(inc-out)+'\nWallet '+fmt(wallet)+'\nOwed to you '+fmt(tot(owed))+', you owe '+fmt(tot(owing))+(top?'\nBiggest category: '+cn(top[0])+' '+fmt(top[1]):'')+(inc&&out>inc?'\nYou spent more than you recorded earning.':'')+span(per);
+  }
+  if(/spen[dt]|expense|cost|used/.test(q)||(given&&/what about|and /.test(q))) return 'Spent '+per.label+': '+fmt(sum(exp))+' in '+exp.length+' record(s).'+span(per);
+  return 'I did not understand that. Try a button above, or ask about spending, income, debts, a person, goals, bills or "can I afford 20000".';
+}
+function openAssistant(){
+  const o=document.createElement('div');o.className='overlay';
+  o.innerHTML='<div class="sheet" style="height:85vh;display:flex;flex-direction:column;"><div class="sheet-handle"></div><div class="sheet-title">💬 Ask Kwacha (offline)</div><div id="askLog" style="flex:1;overflow-y:auto;"></div><div id="askChips" style="display:flex;gap:6px;overflow-x:auto;padding:8px 0;flex:none;"></div><div class="form-group"><input id="askInput" placeholder="Ask about your money"></div><div class="btn-row"><button type="button" class="btn btn-secondary">Close</button><button type="button" class="btn btn-primary">Ask</button></div></div>';
+  const log=o.querySelector('#askLog'), input=o.querySelector('#askInput');
+  const say=(t,me)=>{const b=document.createElement('div');b.textContent=t;b.style.cssText='white-space:pre-line;font-size:14px;padding:10px 12px;border-radius:14px;margin:6px 0;border:1px solid var(--border);'+(me?'margin-left:40px;background:var(--accent);color:#fff;':'margin-right:24px;');log.appendChild(b);log.scrollTop=log.scrollHeight;};
+  const ask=t=>{if(!t.trim())return;say(t,true);try{say(answerQuestion(t));}catch(e){console.error(e);say('I could not work that out.');}input.value='';};
+  ['Summary this month','Where did my money go','Compare with last month','Who owes me','What do I owe','Can my money last, how long','Biggest expenses','My goals','Unpaid bills','Forecast end of month','Net worth'].forEach(t=>{
+    const c=document.createElement('button');c.type='button';c.className='chip';c.style.flex='none';c.textContent=t;c.addEventListener('click',()=>ask(t));o.querySelector('#askChips').appendChild(c);
+  });
+  const [close,go]=o.querySelectorAll('.btn-row button');
+  close.addEventListener('click',()=>o.remove());go.addEventListener('click',()=>ask(input.value));
+  input.addEventListener('keydown',e=>{if(e.key==='Enter')ask(input.value);});
+  say('Ask me about your records. I work offline and never change anything.');
+  document.body.appendChild(o);
+}
+setTimeout(()=>{
+  const h=document.querySelector('#homeScreen .app-header');if(!h)return;
+  let bar=h.querySelector('.header-actions');if(!bar){bar=document.createElement('div');bar.className='header-actions';h.appendChild(bar);}
+  const b=document.createElement('button');b.type='button';b.className='icon-btn';b.textContent='💬';b.setAttribute('aria-label','Ask Kwacha');b.addEventListener('click',openAssistant);bar.prepend(b);
+},100);
+
 /* ===== AUTO-LOCK ===== */
 // Lock after 1 minute without touching the app
 let lastActive=Date.now();
