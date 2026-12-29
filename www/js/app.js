@@ -1394,7 +1394,7 @@ function forgiveDebt(personId){
   a.status='settled';a.balance=0;a.updatedAt=now;
   saveState();closeDetail();renderAll();renderHomeDashboard();toast('Debt forgiven');
 }
-function addDebtAndWalletInfo(box){
+function addDebtAndWalletInfo(box,backupNote){
   const open=(state.people||[]).filter(a=>a.status!=='settled'&&a.balance);
   const today=new Date();today.setHours(0,0,0,0);
   const week=new Date(today);week.setDate(week.getDate()+7);
@@ -1417,13 +1417,15 @@ function addDebtAndWalletInfo(box){
     if(!Number.isFinite(n)||n<0){toast('Enter a number');return;}
     state.settings.lowWallet=n;saveState();renderWhereCard();
   });
+  const setting=div.querySelector('button');
+  placeCard('secSettings','settingsScreen',[backupNote,setting]);
+  if(!div.textContent.trim()) return;
   box.children[0].after(div);
 }
 
 // Year view, debt payoff, wishlist, event budgets, reminders
-function renderPlanCard(anchor){
-  let box=document.getElementById('homePlanCard');
-  if(!box){box=document.createElement('div');box.id='homePlanCard';box.style.cssText=anchor.style.cssText;anchor.after(box);}
+function renderPlanCard(){
+  const box=document.createElement('div');
   const st=state.settings, y=new Date().getFullYear();
   const title=t=>'<div style="font-weight:700;margin:14px 0 6px;">'+t+'</div>';
   const line=(l,r)=>'<div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:3px 0;"><span>'+l+'</span><span style="white-space:nowrap;">'+r+'</span></div>';
@@ -1432,24 +1434,27 @@ function renderPlanCard(anchor){
   const months=Array(12).fill(0);
   state.entries.forEach(e=>{const d=new Date(e.date);if(e.type==='expense'&&d.getFullYear()===y)months[d.getMonth()]+=e.amount;});
   const max=Math.max(...months);
-  let h='<div style="font-weight:700;margin-bottom:6px;">Spending in '+y+' · '+fmt(months.reduce((a,b)=>a+b,0))+'</div>';
+  let h='<div data-sec="year"><div style="font-weight:700;margin-bottom:6px;">Spending in '+y+' · '+fmt(months.reduce((a,b)=>a+b,0))+'</div>';
   h+=months.map((v,i)=>v?line(new Date(y,i,1).toLocaleString('en',{month:'short'})+(v===max?' 🔺':''),fmt(v)):'').join('');
   // 41: payoff planner
   const owe=(state.people||[]).filter(a=>a.status!=='settled'&&a.mode==='i_owe'&&a.balance<0).reduce((t,a)=>t-a.balance,0);
+  h+='</div><div data-sec="payoff">';
   h+=title('Debt payoff plan');
   if(owe){
     const pay=st.monthlyPay||0;
     h+=line('I owe',fmt(owe))+(pay?line('Paying '+fmt(pay)+' a month',Math.ceil(owe/pay)+' month(s)'):'')+button('pay','Set monthly payment');
   }else h+='<div style="font-size:12px;">You owe nothing 🎉</div>';
   // 45: wishlist
+  h+='</div><div data-sec="goals">';
   h+=title('Wishlist');
   h+=(st.wishlist||[]).map((w,n)=>line((n+1)+'. '+escapeHtml(w.name),fmt(w.cost)+' '+(n?button('up','↑',n):'')+button('delWish','✕',n))).join('')+button('wish','+ Add wish');
   // 62: event budgets (tracking only)
   h+=title('Event budgets');
   h+=(st.events||[]).map((v,n)=>line(escapeHtml(v.name)+(v.spent>v.budget?' ⚠️':''),fmt(v.spent)+' of '+fmt(v.budget))+button('spent','+ Spent',n)+button('delEvent','Remove',n)).join('')+button('event','+ Add event');
   // 51: evening reminder
+  h+='</div><div data-sec="remind">';
   h+=title('Reminders')+button('remind',st.reminderHour!=null?'Evening reminder at '+st.reminderHour+':00 · change':'Turn on evening reminder');
-  box.innerHTML=h;
+  box.innerHTML=h+'</div>';
   const ask=q=>{const v=prompt(q,'');return v===null?null:v.trim();};
   const num=q=>{const v=ask(q);if(v===null||v==='')return null;const n=sumAmount(v);if(!(n>=0)){toast('Enter a number');return null;}return n;};
   box.querySelectorAll('[data-act]').forEach(b=>b.addEventListener('click',()=>{
@@ -1477,6 +1482,11 @@ function renderPlanCard(anchor){
     }
     saveState();renderAll();renderHomeDashboard();
   }));
+  const sec=n=>box.querySelector('[data-sec="'+n+'"]');
+  placeCard('secYear','statsScreen',[sec('year')]);
+  placeCard('secPayoff','peopleScreen',[sec('payoff')]);
+  placeCard('secWish','goalsScreen',[sec('goals')]);
+  placeCard('secRemind','settingsScreen',[sec('remind')]);
 }
 // 37 and 51: phone notifications
 let reminderQueue=Promise.resolve();
@@ -1507,8 +1517,7 @@ function renderToolsCard(){
   if(!anchor) return;
   let box=document.getElementById('homeToolsCard');
   if(!box){
-    box=document.createElement('div');box.id='homeToolsCard';
-    box.style.cssText=anchor.style.cssText;anchor.after(box);
+    box=document.createElement('div');
   }
   const now=new Date(), y=now.getFullYear(), m=now.getMonth(), day=now.getDate();
   const spent=(from,to)=>state.entries.filter(e=>e.type==='expense'&&new Date(e.date)>=from&&new Date(e.date)<to)
@@ -1522,7 +1531,7 @@ function renderToolsCard(){
   // 15: daily limit
   const limit=state.settings.dailyLimit||0;
   const today=sum(spent(new Date(y,m,day),new Date(y,m,day+1)));
-  let h='<div style="font-weight:700;">Spent today: '+fmt(today)+'</div>';
+  let h='<div data-sec="money"><div style="font-weight:700;">Spent today: '+fmt(today)+'</div>';
   if(limit) h+='<div style="font-size:12px;color:'+(today>limit?'var(--red)':'var(--text-2)')+';">'+(today>limit?'⚠️ Over your limit by '+fmt(today-limit):fmt(limit-today)+' left of '+fmt(limit))+'</div>';
   h+=button('limit',limit?'Change daily limit':'Set a daily limit');
 
@@ -1531,6 +1540,7 @@ function renderToolsCard(){
   const cur=spent(new Date(y,m,1),new Date(y,m,day+1)), prev=spent(new Date(y,m-1,1),new Date(y,m-1,end+1));
   const changes=[...new Set([...Object.keys(cur),...Object.keys(prev)])]
     .map(id=>[id,(cur[id]||0)-(prev[id]||0)]).filter(x=>x[1]).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).slice(0,5);
+  h+='</div><div data-sec="changes">';
   h+=title('Changes from last month');
   h+=changes.length?changes.map(([id,d])=>line(name(id),(d>0?'▲ ':'▼ ')+fmt(Math.abs(d)))).join(''):'<div style="font-size:12px;">No changes to show yet</div>';
 
@@ -1540,6 +1550,7 @@ function renderToolsCard(){
   if(odd.length) h+=title('⚠️ Unusual spending this week')+odd.map(id=>line(name(id),fmt(week[id])+' (usual '+fmt(Math.round(before[id]/4))+')')).join('');
 
   // 33 and 34: count cash
+  h+='</div><div data-sec="money2">';
   h+=title('Cash check')+button('count','Count my cash');
   h+=(state.settings.cashChecks||[]).slice(-3).reverse().map(c=>line(fmtDate(c.date)+' · '+escapeHtml(c.reason),(c.diff<0?'−':'+')+fmt(Math.abs(c.diff)))).join('');
 
@@ -1550,8 +1561,8 @@ function renderToolsCard(){
   h+=list.map((i,n)=>line(escapeHtml(i.name),fmt(i.cost)+' <button type="button" data-act="del" data-n="'+n+'" style="border:none;background:none;color:var(--red);padding:0 8px;">✕</button>')).join('');
   if(total>state.settings.walletBalance) h+='<div style="font-size:12px;color:var(--red);">This is more than your wallet.</div>';
   h+=button('add','+ Add item');
-  box.innerHTML=h;
-  renderPlanCard(box);scheduleReminders();
+  box.innerHTML=h+'</div>';
+  renderPlanCard();scheduleReminders();
 
   const ask=(q,d)=>{const v=prompt(q,d);return v===null?null:v.trim();};
   const done=()=>{saveState();renderAll();renderHomeDashboard();};
@@ -1579,9 +1590,23 @@ function renderToolsCard(){
     (state.settings.cashChecks||(state.settings.cashChecks=[])).push({date:new Date().toISOString(),diff,reason:reason||'Not sure'});
     adjustWallet(diff,'cash_count');done();toast('Wallet updated');
   }));
+  const sec=n=>box.querySelector('[data-sec="'+n+'"]');
+  placeCard('secMoney','txnScreen',[sec('money'),sec('money2')]);
+  placeCard('secChanges','statsScreen',[sec('changes')]);
 }
 
 /* ===== WHERE YOUR KWACHA GOES ===== */
+function placeCard(id,screenId,nodes){
+  const screen=document.getElementById(screenId);
+  if(!screen) return;
+  let card=document.getElementById(id);
+  if(!card){
+    card=document.createElement('div');card.id=id;
+    card.style.cssText='margin:16px 20px;background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:16px;box-shadow:var(--shadow);';
+    screen.appendChild(card);
+  }
+  card.replaceChildren(...nodes);
+}
 function renderWhereCard(){
   const anchor=document.getElementById('homeInsightCard');
   if(!anchor) return;
@@ -1641,9 +1666,12 @@ function renderWhereCard(){
   const age=at?Math.floor((Date.now()-at)/86400000):null;
   const note=age===null?'No backup recorded yet.':age===0?'Last backup: today.':'Last backup was '+age+' day(s) ago.';
   setTimeout(renderToolsCard,0);
-  box.innerHTML='<div style="margin-bottom:12px;font-size:12px;'+(age===null||age>=7?'color:var(--red);':'color:var(--text-2);')+'">'+note+'</div>'+html;
+  box.innerHTML='<div></div>'+html;
+  const backupNote=document.createElement('div');
+  backupNote.style.cssText='font-size:13px;margin-bottom:6px;color:'+(age===null||age>=7?'var(--red)':'var(--text-2)')+';';
+  backupNote.textContent=note;
   addEyeButton();
-  addDebtAndWalletInfo(box);
+  addDebtAndWalletInfo(box,backupNote);
   box.querySelector('#setPayday').addEventListener('click',()=>{
     const v=prompt('Which day of the month do you get paid? (1-31)',payday);
     if(v===null) return;
